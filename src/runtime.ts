@@ -120,7 +120,6 @@ export class PrimeAiRuntime {
       id: model.id,
       name: model.name,
       hints: {
-        toolLoading: "all",
         acceptsImages: model.supportsVision === true,
       },
     }));
@@ -129,7 +128,6 @@ export class PrimeAiRuntime {
         id: automaticModelId,
         name: "Автоматически (наилучший пинг)",
         hints: {
-          toolLoading: "all",
           acceptsImages: true,
         },
       });
@@ -141,7 +139,6 @@ export class PrimeAiRuntime {
       models,
       defaultModel,
       providerHints: {
-        toolLoading: "all",
         acceptsImages: textModels.length === 0 || textModels.some((model) => model.supportsVision === true),
       },
     };

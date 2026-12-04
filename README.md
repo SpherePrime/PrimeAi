@@ -4,7 +4,7 @@ PrimeAI gives Astra access to AI chat, web search, and image and video generatio
 
 ## Features
 
-- **AI chat (`ai_provider`)** — text models with automatic routing or manual model selection, native vision support (`AiMessage.images` + `acceptsImages`), and direct tool loading (`toolLoading: "all"`).
+- **AI chat (`ai_provider`)** — text models with automatic routing or manual model selection and native vision support (`AiMessage.images` + `acceptsImages`).
 - **Image generation (`image_provider`)** — serves Astra's built-in `generate_image` tool directly with PNG/JPEG/WEBP bytes and model selection.
 - **Web search (`primeai_web_search`)** — search tool for current information.
 - **Video generation (`primeai_generate_video`)** — video generation tool returning temporary links.
