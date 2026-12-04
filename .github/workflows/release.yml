@@ -10,7 +10,6 @@
 name: Release
 
 on:
-  workflow_dispatch:
   push:
     # Narrowed to this plugin's own tag namespace, and it must stay in step with
     # `tag-prefix:` below. A glob wider than the prefix starts this workflow on
@@ -32,7 +31,7 @@ jobs:
     # in mihailinl/AstraPlugins would otherwise own the build step of every plugin
     # that trusts it — and that build step runs in YOUR repository with the
     # token above. `astra-plugin init-ci` keeps this line current.
-    uses: mihailinl/AstraPlugins/.github/workflows/plugin-release.yml@9864f03bafb52a7de5215ff92376eeefa7331431  # plugin-release/v1
+    uses: mihailinl/AstraPlugins/.github/workflows/plugin-release.yml@468a9731577f28055cec8009411dce75bf52908c  # plugin-release/v1
     with:
       plugin-dir: .
       # The tag that releases THIS plugin, and nothing else in this repository.
