@@ -53,6 +53,9 @@ const permissions = {
   read_user_identity: {
     reason: "Counts generation limits using Astra's per-plugin anonymous identity instead of device identifiers",
   },
+  request_settings_change: {
+    reason: "Switches Astra's chat and image providers to PrimeAI after your confirmation",
+  },
 };
 
 const manifest = {

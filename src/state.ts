@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
+export type ProviderSetupStatus = "" | "applied" | "unchanged" | "declined";
+
 export interface PluginState {
   selectedModelId: string;
   imageModelId: string;
   videoModelId: string;
   strictModel: boolean;
   conciseResponses: boolean;
+  providerSetupStatus: ProviderSetupStatus;
 }
 
 export interface PluginStateUpdate {
@@ -16,6 +19,7 @@ export interface PluginStateUpdate {
   videoModelId?: string;
   strictModel?: boolean;
   conciseResponses?: boolean;
+  providerSetupStatus?: ProviderSetupStatus;
 }
 
 export class PluginStateStore {
@@ -24,6 +28,10 @@ export class PluginStateStore {
 
   private static readString(value: unknown): string {
     return typeof value === "string" ? value : "";
+  }
+
+  private static readProviderSetupStatus(value: unknown): ProviderSetupStatus {
+    return value === "applied" || value === "unchanged" || value === "declined" ? value : "";
   }
 
   async load(): Promise<PluginState> {
@@ -35,9 +43,19 @@ export class PluginStateStore {
         videoModelId: PluginStateStore.readString(parsed.videoModelId),
         strictModel: parsed.strictModel === true,
         conciseResponses: parsed.conciseResponses !== false,
+        providerSetupStatus: PluginStateStore.readProviderSetupStatus(parsed.providerSetupStatus),
       };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { selectedModelId: "", imageModelId: "", videoModelId: "", strictModel: false, conciseResponses: true };
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return {
+          selectedModelId: "",
+          imageModelId: "",
+          videoModelId: "",
+          strictModel: false,
+          conciseResponses: true,
+          providerSetupStatus: "",
+        };
+      }
       throw new Error("PrimeAI state is invalid");
     }
   }
@@ -56,6 +74,7 @@ export class PluginStateStore {
       videoModelId: update.videoModelId ?? current.videoModelId,
       strictModel: update.strictModel ?? current.strictModel,
       conciseResponses: update.conciseResponses ?? current.conciseResponses,
+      providerSetupStatus: update.providerSetupStatus ?? current.providerSetupStatus,
     };
     await mkdir(dirname(this.path), { recursive: true });
     const temporaryPath = `${this.path}.tmp-${process.pid}-${randomUUID()}`;
@@ -88,5 +107,9 @@ export class PluginStateStore {
 
   async setConciseResponses(conciseResponses: boolean): Promise<PluginState> {
     return this.persist({ conciseResponses });
+  }
+
+  async setProviderSetupStatus(providerSetupStatus: ProviderSetupStatus): Promise<PluginState> {
+    return this.persist({ providerSetupStatus });
   }
 }

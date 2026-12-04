@@ -18,6 +18,7 @@ import { resolveClientId } from "./client-identity.js";
 import { loadDeployment } from "./deployment.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import { PluginUpdateChecker, type PluginUpdateCheckerOptions } from "./plugin-updater.js";
+import { ensurePrimeAiProvidersSelected } from "./provider-setup.js";
 import { RouterClient } from "./router-client.js";
 import { PluginStateStore } from "./state.js";
 import type { GenerationKind, GenerationResult, PublicModel, RouterEvent } from "./types.js";
@@ -68,6 +69,8 @@ export class PrimeAiRuntime {
   private modelSyncTimer: NodeJS.Timeout | undefined;
   private modelSyncRunning = false;
   private modelRefresh: Promise<RuntimePublicState> | undefined;
+  private pluginContext: Pick<PluginContext, "pluginId" | "host" | "requestSettingsChange"> | undefined;
+  private providerSetupPromise: Promise<string> | undefined;
 
   constructor(pluginDirectory: string, account?: AccountAuth, updateOptions?: PluginUpdateCheckerOptions) {
     this.pluginDirectory = pluginDirectory;
@@ -80,6 +83,20 @@ export class PrimeAiRuntime {
 
   checkForRequiredUpdate(signal?: AbortSignal): Promise<string | null> {
     return this.updater.getRequiredUpdateMessage(signal);
+  }
+
+  ensureAstraProviders(
+    ctx?: Pick<PluginContext, "pluginId" | "host" | "requestSettingsChange">,
+    force = false,
+  ): Promise<string> {
+    if (ctx) this.pluginContext = ctx;
+    if (this.providerSetupPromise) return this.providerSetupPromise;
+    const run = ensurePrimeAiProvidersSelected(this.pluginContext, this.state, { force })
+      .finally(() => {
+        if (this.providerSetupPromise === run) this.providerSetupPromise = undefined;
+      });
+    this.providerSetupPromise = run;
+    return run;
   }
 
   complete(request: AiCompleteRequest, pluginId = "dwertyfa-prime-ai", signal?: AbortSignal): AsyncIterable<AiChunk | string> {
@@ -385,11 +402,12 @@ export class PrimeAiRuntime {
     };
   }
 
-  shutdown(): void {
+  shutdown(): Promise<void> {
     if (this.modelSyncTimer) clearInterval(this.modelSyncTimer);
     this.modelSyncTimer = undefined;
     for (const controller of this.activeRequests) controller.abort();
     this.activeRequests.clear();
+    return (this.providerSetupPromise ?? Promise.resolve("")).then(() => undefined, () => undefined);
   }
 
   private synchronizeModels(): void {

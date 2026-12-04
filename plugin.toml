@@ -1,7 +1,7 @@
 [plugin]
 id = "dwertyfa-prime-ai"
 name = "PrimeAI"
-version = "0.2.23"
+version = "0.2.24"
 description = "Free AI for Astra and photo generation."
 author = "dwertyfa x Lil KALINOV"
 license = "MIT"
@@ -21,3 +21,4 @@ ui_contributions = true
 
 [permissions]
 read_user_identity = { reason = "Counts generation limits using Astra's per-plugin anonymous identity instead of device identifiers" }
+request_settings_change = { reason = "Switches Astra's chat and image providers to PrimeAI after your confirmation" }

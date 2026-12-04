@@ -108,7 +108,11 @@ export const app = plugin({
     ],
     onCall: {
       getAuth: async () => JSON.stringify(await getAccount().state()),
-      loginGoogle: async () => { await getAccount().login(); return JSON.stringify(await getAccount().state()); },
+      loginGoogle: async () => {
+        await getAccount().login();
+        void getRuntime().ensureAstraProviders();
+        return JSON.stringify(await getAccount().state());
+      },
       logout: async () => { await getAccount().logout(); return JSON.stringify(await getAccount().state()); },
       getState: () => getRuntime().publicState(),
       refreshModels: () => getRuntime().refreshModels(),
@@ -124,6 +128,9 @@ export const app = plugin({
       testConnection: () => getRuntime().testConnection(),
       pingModel: (params) => getRuntime().pingModel(String(record(params).modelId ?? "")),
     },
+  },
+  onStart: (ctx) => {
+    void getRuntime().ensureAstraProviders(ctx);
   },
   onShutdown: () => getRuntime().shutdown(),
   healthCheck: async () => {
