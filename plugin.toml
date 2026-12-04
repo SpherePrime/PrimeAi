@@ -1,8 +1,8 @@
 [plugin]
 id = "dwertyfa-prime-ai"
 name = "PrimeAI"
-version = "0.2.22"
-description = "AI chat, web search, and image and video generation. Automatic model routing, manual model selection, and connection checks in the plugin settings."
+version = "0.2.23"
+description = "Free AI for Astra and photo generation."
 author = "dwertyfa x Lil KALINOV"
 license = "MIT"
 icon = "icon.svg"
