@@ -1,10 +1,26 @@
-import type { AiImage } from "astra-plugin-sdk";
+import { ImageGeneration, type AiImage } from "astra-plugin-sdk";
 import type { RouterContentPart, RouterMessage } from "./types.js";
+
+const supportedImageMimes = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+]);
+
+function resolveImageMime(rawMime: string, data: Uint8Array): string {
+  const normalized = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (supportedImageMimes.has(normalized)) return normalized;
+  const detected = ImageGeneration.mimeTypeOf(data);
+  return detected && supportedImageMimes.has(detected) ? detected : "image/png";
+}
 
 export function imageDataUrl(image: Pick<AiImage, "mimeType" | "data">): string {
   if (!image.data || image.data.length === 0) return "";
-  const mime = image.mimeType.startsWith("image/") ? image.mimeType : "image/png";
-  return `data:${mime};base64,${Buffer.from(image.data).toString("base64")}`;
+  const bytes = Buffer.from(image.data);
+  const mime = resolveImageMime(image.mimeType, bytes);
+  return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
 export function messageContentWithImages(
