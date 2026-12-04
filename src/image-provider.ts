@@ -8,7 +8,7 @@ import {
 import { CompletionError } from "./completion-error.js";
 import { isTransientConnectionError } from "./connection-retry.js";
 import type { GenerationResult, PublicModel } from "./types.js";
-import { GenerationLimitError, MaintenanceModeError } from "./user-errors.js";
+import { GenerationLimitError, MaintenanceModeError, UpdateRequiredError } from "./user-errors.js";
 
 type FetchFunction = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -76,6 +76,9 @@ async function extractImageBytes(
 }
 
 export function mapImageGenerationError(error: unknown): ImageResponse {
+  if (error instanceof UpdateRequiredError) {
+    return ImageGeneration.refuse("unavailable", error.message);
+  }
   if (error instanceof MaintenanceModeError) {
     return ImageGeneration.refuse("unavailable", "PrimeAI is under maintenance. Try again later.");
   }

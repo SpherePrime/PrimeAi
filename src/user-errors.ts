@@ -22,6 +22,13 @@ export class GenerationLimitError extends RateLimited {
   }
 }
 
+export class UpdateRequiredError extends Unavailable {
+  constructor(message: string) {
+    super({ message });
+    this.name = "UpdateRequiredError";
+  }
+}
+
 export function toUserFacingError(error: unknown): Error {
   if (error instanceof PluginError) return error;
   if (error instanceof MaintenanceModeError) return new Unavailable({ message: maintenanceMessage });

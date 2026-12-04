@@ -1,5 +1,6 @@
+import { join } from "node:path";
 import { bindCompletionCancellation, completionSignal } from "./completion-cancellation.js";
-import { plugin, s, tool, UiContrib } from "astra-plugin-sdk";
+import { plugin, s, tool, UiContrib, type AiChunk, type AiCompleteRequest } from "astra-plugin-sdk";
 import { PrimeAiRuntime } from "./runtime.js";
 import { primeIconSvg } from "./brand.js";
 import { createWebSearchTool } from "./web-search-tool.js";
@@ -13,10 +14,28 @@ let runtime: PrimeAiRuntime | undefined;
 
 function getRuntime(): PrimeAiRuntime {
   if (!runtime) {
-    runtime = new PrimeAiRuntime(pluginDirectory, getAccount());
+    runtime = new PrimeAiRuntime(pluginDirectory, getAccount(), {
+      fallbackDirectory: join(__dirname, ".."),
+    });
     runtime.startModelSync();
   }
   return runtime;
+}
+
+async function* completeWithGuards(
+  request: AiCompleteRequest,
+  pluginId: string,
+): AsyncIterable<AiChunk | string> {
+  const signal = completionSignal();
+  const updateNotice = await getRuntime().checkForRequiredUpdate(signal);
+  if (updateNotice) {
+    yield { text: updateNotice };
+    return;
+  }
+  yield* withAccountChat(
+    async () => (await getAccount().state()).signedIn,
+    () => getRuntime().complete(request, pluginId, signal),
+  );
 }
 
 const fileTtlNotice = "Ссылка временная: файл будет удалён через 15 минут.";
@@ -46,10 +65,7 @@ export const app = plugin({
   id: "dwertyfa-prime-ai",
   ai: {
     models: () => getRuntime().aiModelList(),
-    complete: (request, context) => withAccountChat(
-      async () => (await getAccount().state()).signedIn,
-      () => getRuntime().complete(request, context.pluginId || "dwertyfa-prime-ai", completionSignal()),
-    ),
+    complete: (request, context) => completeWithGuards(request, context.pluginId || "dwertyfa-prime-ai"),
   },
   image: {
     generate: (request, ctx) => getRuntime().generateImage(request, ctx),

@@ -1,25 +1,27 @@
 import { abortable, cancellableIterable } from "./request-lifecycle.js";
 import { join } from "node:path";
 import { AccountAuth } from "./account-auth.js";
-import type {
-  AiChunk,
-  AiCompleteRequest,
-  AiModelInfo,
-  AiModelList,
-  ImageModelList,
-  ImageRequest,
-  ImageResponse,
-  PluginContext,
+import {
+  ImageGeneration,
+  type AiChunk,
+  type AiCompleteRequest,
+  type AiModelInfo,
+  type AiModelList,
+  type ImageModelList,
+  type ImageRequest,
+  type ImageResponse,
+  type PluginContext,
 } from "astra-plugin-sdk";
 import { completeForAstra } from "./ai-bridge.js";
 import { addAutomaticModel, automaticModelId } from "./automatic-model.js";
 import { resolveClientId } from "./client-identity.js";
 import { loadDeployment } from "./deployment.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
+import { PluginUpdateChecker, type PluginUpdateCheckerOptions } from "./plugin-updater.js";
 import { RouterClient } from "./router-client.js";
 import { PluginStateStore } from "./state.js";
 import type { GenerationKind, GenerationResult, PublicModel, RouterEvent } from "./types.js";
-import { toUserFacingError } from "./user-errors.js";
+import { toUserFacingError, UpdateRequiredError } from "./user-errors.js";
 import { webSearchToolName } from "./web-search.js";
 import type { WebSearchResult } from "./types.js";
 
@@ -37,6 +39,10 @@ export interface RuntimePublicState {
   lastRoute: Extract<RouterEvent, { type: "route" }> | null;
   lastPing: RuntimePingResult | null;
   lastError: string;
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  updateMessage: string;
 }
 
 export interface RuntimePingResult {
@@ -52,6 +58,7 @@ export class PrimeAiRuntime {
   readonly account: AccountAuth;
   private readonly client: RouterClient;
   private readonly state: PluginStateStore;
+  private readonly updater: PluginUpdateChecker;
   private readonly pluginDirectory: string;
   private readonly activeRequests = new Set<AbortController>();
   private models: PublicModel[] = [];
@@ -62,12 +69,17 @@ export class PrimeAiRuntime {
   private modelSyncRunning = false;
   private modelRefresh: Promise<RuntimePublicState> | undefined;
 
-  constructor(pluginDirectory: string, account?: AccountAuth) {
+  constructor(pluginDirectory: string, account?: AccountAuth, updateOptions?: PluginUpdateCheckerOptions) {
     this.pluginDirectory = pluginDirectory;
     const deployment = loadDeployment(pluginDirectory);
     this.account = account ?? new AccountAuth(pluginDirectory);
     this.client = new RouterClient(deployment.serverUrl, deployment.pluginToken, fetch, () => this.account.getToken());
     this.state = new PluginStateStore(join(pluginDirectory, "primeai-state.json"));
+    this.updater = new PluginUpdateChecker(pluginDirectory, updateOptions);
+  }
+
+  checkForRequiredUpdate(signal?: AbortSignal): Promise<string | null> {
+    return this.updater.getRequiredUpdateMessage(signal);
   }
 
   complete(request: AiCompleteRequest, pluginId = "dwertyfa-prime-ai", signal?: AbortSignal): AsyncIterable<AiChunk | string> {
@@ -86,6 +98,12 @@ export class PrimeAiRuntime {
     if (signal?.aborted) cancel();
     this.activeRequests.add(controller);
     try {
+      const updateNotice = await this.updater.getRequiredUpdateMessage(controller.signal);
+      if (updateNotice) {
+        this.lastError = updateNotice;
+        yield { text: updateNotice };
+        return;
+      }
       const state = await abortable(this.state.load(), controller.signal);
       yield* completeForAstra(request, {
         selectedModel: async (requestedModel) => {
@@ -155,6 +173,11 @@ export class PrimeAiRuntime {
     ctx?: Pick<PluginContext, "getUserIdentity">,
     signal?: AbortSignal,
   ): Promise<ImageResponse> {
+    const updateNotice = await this.updater.getRequiredUpdateMessage(signal).catch(() => null);
+    if (updateNotice) {
+      this.lastError = updateNotice;
+      return ImageGeneration.refuse("unavailable", updateNotice);
+    }
     return generateImageForAstra(request, {
       isSignedIn: async () => (await this.account.state()).signedIn,
       selectedImageModel: async () => (await this.state.load()).imageModelId,
@@ -170,6 +193,11 @@ export class PrimeAiRuntime {
     if (signal?.aborted) cancel();
     this.activeRequests.add(controller);
     try {
+      const updateNotice = await this.updater.getRequiredUpdateMessage(controller.signal);
+      if (updateNotice) {
+        this.lastError = updateNotice;
+        throw new UpdateRequiredError(updateNotice);
+      }
       return await this.client.search(query, limit, controller.signal);
     } finally {
       signal?.removeEventListener("abort", cancel);
@@ -205,6 +233,11 @@ export class PrimeAiRuntime {
     if (signal?.aborted) cancel();
     this.activeRequests.add(controller);
     try {
+      const updateNotice = await this.updater.getRequiredUpdateMessage(controller.signal);
+      if (updateNotice) {
+        this.lastError = updateNotice;
+        throw new UpdateRequiredError(updateNotice);
+      }
       const fallbackModel = kind === "image" ? state.imageModelId : state.videoModelId;
       const model = input.model?.trim() || fallbackModel.trim();
       const result = await this.client.generate(kind, {
@@ -256,8 +289,12 @@ export class PrimeAiRuntime {
 
   startModelSync(): void {
     if (this.modelSyncTimer) return;
+    void this.updater.check().catch(() => undefined);
     this.synchronizeModels();
-    this.modelSyncTimer = setInterval(() => this.synchronizeModels(), modelSyncIntervalMs);
+    this.modelSyncTimer = setInterval(() => {
+      void this.updater.check().catch(() => undefined);
+      this.synchronizeModels();
+    }, modelSyncIntervalMs);
     this.modelSyncTimer.unref();
   }
 
@@ -295,7 +332,10 @@ export class PrimeAiRuntime {
   async testConnection(): Promise<RuntimePublicState> {
     const startedAt = Date.now();
     try {
-      await this.refreshModels();
+      await Promise.all([
+        this.refreshModels(),
+        this.updater.check(true).catch(() => undefined),
+      ]);
       this.lastPing = { ok: true, latencyMs: Date.now() - startedAt, modelId: "" };
       this.lastError = "";
     } catch (error) {
@@ -323,6 +363,7 @@ export class PrimeAiRuntime {
 
   async publicState(): Promise<RuntimePublicState> {
     const selected = await this.state.load();
+    const update = this.updater.snapshot();
     return {
       selectedModelId: selected.selectedModelId,
       imageModelId: selected.imageModelId,
@@ -337,6 +378,10 @@ export class PrimeAiRuntime {
       lastRoute: this.lastRoute,
       lastPing: this.lastPing,
       lastError: this.lastError,
+      currentVersion: update.currentVersion,
+      latestVersion: update.latestVersion,
+      updateAvailable: update.updateAvailable,
+      updateMessage: update.message,
     };
   }
 

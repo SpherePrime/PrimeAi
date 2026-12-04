@@ -37,6 +37,10 @@ interface UiState {
   lastRoute: { providerName: string; modelId: string; substituted: boolean } | null;
   lastPing: PingResult | null;
   lastError: string;
+  currentVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  updateMessage?: string;
 }
 
 declare global {
@@ -116,8 +120,13 @@ function formatPing(state: UiState): string {
 function render(state: UiState): void {
   stateCache = state;
   const { status, availability, route, error, strictModel, conciseResponses, ping, pingModel } = getElements();
-  status.textContent = state.connected ? "Онлайн" : "Нет связи";
-  status.className = state.connected ? "badge ok" : "badge";
+  if (state.updateAvailable) {
+    status.textContent = "Нужно обновление";
+    status.className = "badge";
+  } else {
+    status.textContent = state.connected ? "Онлайн" : "Нет связи";
+    status.className = state.connected ? "badge ok" : "badge";
+  }
   document.body.dataset.pvOnline = String(state.connected);
   chatPicker.setModels(state.models.map(toModelOption), state.selectedModelId);
   imagePicker.setModels(state.imageModels.map(toModelOption), state.imageModelId);
@@ -139,7 +148,7 @@ function render(state: UiState): void {
   swapText(document.getElementById("response-mode")!, state.conciseResponses !== false ? "Кратко и по делу" : "По необходимости");
   const specificModelSelected = Boolean(state.selectedModelId) && state.selectedModelId !== state.automaticModelId;
   pingModel.disabled = !specificModelSelected || pingModel.dataset.busy === "true";
-  error.textContent = state.lastError;
+  error.textContent = state.updateAvailable ? (state.updateMessage || state.lastError) : state.lastError;
 }
 
 async function run(method: string, params: Record<string, unknown> = {}, successMessage?: string): Promise<UiState | null> {
