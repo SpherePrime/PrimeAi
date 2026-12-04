@@ -40,7 +40,7 @@ function crc32(data: Uint8Array): number {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-const sha256 = (data: Buffer): string => createHash("sha256").update(data).digest("hex");
+const sha256 = (data: Buffer | string): string => createHash("sha256").update(data).digest("hex");
 const files: Array<{ path: string; sha256: string; size: number; mode: string }> = [];
 for (const name of included) {
   const data = readFileSync(join(root, name));
@@ -49,6 +49,12 @@ for (const name of included) {
 files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 const sortedIncluded = files.map((file) => file.path);
 
+const permissions = {
+  read_user_identity: {
+    reason: "Counts generation limits using Astra's per-plugin anonymous identity instead of device identifiers",
+  },
+};
+
 const manifest = {
   schema: "astra.bundle/2",
   plugin_id: "dwertyfa-prime-ai",
@@ -56,9 +62,9 @@ const manifest = {
   platform: { os: "any", arch: "any" },
   protocol: 1,
   min_astra_version: "",
-  capabilities: ["ai_provider", "tools", "ui_contributions"],
-  permissions: {},
-  permissions_hash: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  capabilities: ["ai_provider", "image_provider", "tools", "ui_contributions"],
+  permissions,
+  permissions_hash: `sha256:${sha256(JSON.stringify(permissions))}`,
   entry: { command: "node", args: ["dist/index.js"] },
   files,
 };

@@ -15,5 +15,9 @@ runtimes = ["node"]
 
 [capabilities]
 ai_provider = true
+image_provider = true
 tools = true
 ui_contributions = true
+
+[permissions]
+read_user_identity = { reason = "Counts generation limits using Astra's per-plugin anonymous identity instead of device identifiers" }

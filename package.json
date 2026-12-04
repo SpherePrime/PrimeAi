@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "astra-plugin-sdk": "^0.7.0"
+    "astra-plugin-sdk": "^0.7.4"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

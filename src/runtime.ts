@@ -1,13 +1,21 @@
 import { abortable, cancellableIterable } from "./request-lifecycle.js";
 import { join } from "node:path";
 import { AccountAuth } from "./account-auth.js";
-import type { AiChunk, AiCompleteRequest } from "astra-plugin-sdk";
-import { completeForAstra, type BridgeCompletionRequest } from "./ai-bridge.js";
-import type { AstraHostBridge } from "./astra-host.js";
+import type {
+  AiChunk,
+  AiCompleteRequest,
+  AiModelInfo,
+  AiModelList,
+  ImageModelList,
+  ImageRequest,
+  ImageResponse,
+  PluginContext,
+} from "astra-plugin-sdk";
+import { completeForAstra } from "./ai-bridge.js";
 import { addAutomaticModel, automaticModelId } from "./automatic-model.js";
-import { getHardwareId } from "./hardware-id.js";
-import { getInstanceId } from "./instance-id.js";
+import { resolveClientId } from "./client-identity.js";
 import { loadDeployment } from "./deployment.js";
+import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import { RouterClient } from "./router-client.js";
 import { PluginStateStore } from "./state.js";
 import type { GenerationKind, GenerationResult, PublicModel, RouterEvent } from "./types.js";
@@ -39,7 +47,6 @@ export interface RuntimePingResult {
 
 const modelSyncIntervalMs = 30_000;
 const pingTimeoutMs = 10_000;
-const chatEventWaitMs = 600;
 
 export class PrimeAiRuntime {
   readonly account: AccountAuth;
@@ -54,8 +61,6 @@ export class PrimeAiRuntime {
   private modelSyncTimer: NodeJS.Timeout | undefined;
   private modelSyncRunning = false;
   private modelRefresh: Promise<RuntimePublicState> | undefined;
-  private host: AstraHostBridge | undefined;
-
 
   constructor(pluginDirectory: string, account?: AccountAuth) {
     this.pluginDirectory = pluginDirectory;
@@ -70,18 +75,27 @@ export class PrimeAiRuntime {
     return cancellableIterable(this.completeRequest(request, pluginId, controller, signal), controller);
   }
 
-  private async *completeRequest(request: AiCompleteRequest, pluginId: string, controller: AbortController, signal?: AbortSignal): AsyncIterable<AiChunk | string> {
+  private async *completeRequest(
+    request: AiCompleteRequest,
+    pluginId: string,
+    controller: AbortController,
+    signal?: AbortSignal,
+  ): AsyncIterable<AiChunk | string> {
     const cancel = () => controller.abort(signal?.reason);
     signal?.addEventListener("abort", cancel, { once: true });
     if (signal?.aborted) cancel();
     this.activeRequests.add(controller);
     try {
       const state = await abortable(this.state.load(), controller.signal);
-      yield* completeForAstra(await this.withChatImages(request, controller.signal), {
-        selectedModel: async () => state.selectedModelId,
+      yield* completeForAstra(request, {
+        selectedModel: async (requestedModel) => {
+          const requested = requestedModel.trim();
+          if (requested && requested !== automaticModelId) return requested;
+          return state.selectedModelId || automaticModelId;
+        },
         strictModel: async () => state.strictModel,
         conciseResponses: state.conciseResponses,
-        complete: (payload, signal) => this.client.complete(payload, signal),
+        complete: (payload, innerSignal) => this.client.complete(payload, innerSignal),
         onRoute: (route) => { this.lastRoute = route; },
         signal: controller.signal,
         webSearchToolName: webSearchToolName(pluginId),
@@ -98,20 +112,58 @@ export class PrimeAiRuntime {
     }
   }
 
-  attachHost(host: AstraHostBridge): void {
-    this.host = host;
+  async aiModelList(): Promise<AiModelList> {
+    if (this.models.length === 0) await this.refreshModels().catch(() => undefined);
+    const state = await this.state.load();
+    const textModels = this.models.filter((model) => model.kind === undefined || model.kind === "text");
+    const models: AiModelInfo[] = textModels.map((model) => ({
+      id: model.id,
+      name: model.name,
+      hints: {
+        toolLoading: "all",
+        acceptsImages: model.supportsVision === true,
+      },
+    }));
+    if (models.length === 0) {
+      models.push({
+        id: automaticModelId,
+        name: "Автоматически (наилучший пинг)",
+        hints: {
+          toolLoading: "all",
+          acceptsImages: true,
+        },
+      });
+    }
+    const defaultModel = models.some((model) => model.id === state.selectedModelId)
+      ? state.selectedModelId
+      : (models[0]?.id ?? automaticModelId);
+    return {
+      models,
+      defaultModel,
+      providerHints: {
+        toolLoading: "all",
+        acceptsImages: textModels.length === 0 || textModels.some((model) => model.supportsVision === true),
+      },
+    };
   }
 
-  private async withChatImages(request: AiCompleteRequest, signal: AbortSignal): Promise<BridgeCompletionRequest> {
-    const host = this.host;
-    if (!host) return request;
-    const identity = (request as AiCompleteRequest & { conversationId?: unknown }).conversationId;
-    const conversationId = typeof identity === "string" && identity.trim() ? identity : undefined;
-    void host.disableToolSearch().catch(() => {});
-    const lastUser = [...request.messages].reverse().find((message) => message.role === "user");
-    if (lastUser && host.capturing) await host.images.waitFor(lastUser.content, chatEventWaitMs, conversationId, signal);
-    signal.throwIfAborted();
-    return { ...request, messages: host.images.attach(request.messages, conversationId) };
+  async imageModelList(): Promise<ImageModelList> {
+    if (this.models.length === 0) await this.refreshModels().catch(() => undefined);
+    const state = await this.state.load();
+    return toImageModelList(this.models, state.imageModelId);
+  }
+
+  async generateImage(
+    request: ImageRequest,
+    ctx?: Pick<PluginContext, "getUserIdentity">,
+    signal?: AbortSignal,
+  ): Promise<ImageResponse> {
+    return generateImageForAstra(request, {
+      isSignedIn: async () => (await this.account.state()).signedIn,
+      selectedImageModel: async () => (await this.state.load()).imageModelId,
+      generate: (input, innerSignal) => this.executeGeneration("image", input, innerSignal, ctx),
+      signal,
+    });
   }
 
   async search(query: string, limit = 5, signal?: AbortSignal): Promise<WebSearchResult> {
@@ -128,7 +180,27 @@ export class PrimeAiRuntime {
     }
   }
 
-  async generate(kind: GenerationKind, input: { prompt: string; n?: number; size?: string; durationSeconds?: number }, signal?: AbortSignal): Promise<GenerationResult> {
+  async generate(
+    kind: GenerationKind,
+    input: { prompt: string; model?: string; n?: number; size?: string; durationSeconds?: number },
+    signal?: AbortSignal,
+    ctx?: Pick<PluginContext, "getUserIdentity">,
+  ): Promise<GenerationResult> {
+    try {
+      return await this.executeGeneration(kind, input, signal, ctx);
+    } catch (error) {
+      const userError = toUserFacingError(error);
+      this.lastError = userError.message;
+      throw userError;
+    }
+  }
+
+  private async executeGeneration(
+    kind: GenerationKind,
+    input: { prompt: string; model?: string; n?: number; size?: string; durationSeconds?: number },
+    signal?: AbortSignal,
+    ctx?: Pick<PluginContext, "getUserIdentity">,
+  ): Promise<GenerationResult> {
     const state = await this.state.load();
     const controller = new AbortController();
     const cancel = () => controller.abort(signal?.reason);
@@ -136,23 +208,23 @@ export class PrimeAiRuntime {
     if (signal?.aborted) cancel();
     this.activeRequests.add(controller);
     try {
-      const model = kind === "image" ? state.imageModelId : state.videoModelId;
+      const fallbackModel = kind === "image" ? state.imageModelId : state.videoModelId;
+      const model = input.model?.trim() || fallbackModel.trim();
       const result = await this.client.generate(kind, {
         prompt: input.prompt,
         n: input.n,
         size: input.size,
         durationSeconds: input.durationSeconds,
-        model: model.trim() ? model : undefined,
-        clientId: await getHardwareId(getInstanceId(this.pluginDirectory)),
+        model: model || undefined,
+        clientId: await resolveClientId(ctx, this.pluginDirectory),
       }, controller.signal);
       if (result.assets.length === 0) throw new Error("Сервер не вернул результат генерации");
       this.lastRoute = { type: "route", providerName: result.providerName, modelId: result.publicModelId, substituted: result.substituted };
       this.lastError = "";
       return result;
     } catch (error) {
-      const userError = toUserFacingError(error);
-      this.lastError = userError.message;
-      throw userError;
+      this.lastError = toUserFacingError(error).message;
+      throw error;
     } finally {
       signal?.removeEventListener("abort", cancel);
       this.activeRequests.delete(controller);

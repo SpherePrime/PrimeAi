@@ -1,17 +1,13 @@
-import type { AiChunk, AiCompleteRequest, AiMessage } from "astra-plugin-sdk";
+import type { AiChunk, AiCompleteRequest } from "astra-plugin-sdk";
 import { automaticModelId } from "./automatic-model.js";
 import { CompletionError } from "./completion-error.js";
-import { normalizeMessageContent } from "./message-content.js";
+import { messageContentWithImages } from "./message-content.js";
 import { ReasoningStreamParser, type ReasoningStreamPart } from "./reasoning-stream.js";
 import { withWebSearch } from "./web-search.js";
-import type { RouterCompletionRequest, RouterEvent, RouterMessage } from "./types.js";
-
-export type BridgeCompletionRequest = Omit<AiCompleteRequest, "messages"> & {
-  messages: Array<Omit<AiMessage, "content"> & { content: RouterMessage["content"] }>;
-};
+import type { RouterCompletionRequest, RouterEvent } from "./types.js";
 
 export interface AiBridgeDependencies {
-  selectedModel(): Promise<string>;
+  selectedModel(requestedModel: string): Promise<string>;
   strictModel(): Promise<boolean>;
   complete(request: RouterCompletionRequest, signal?: AbortSignal): AsyncIterable<RouterEvent>;
   onRoute(event: Extract<RouterEvent, { type: "route" }>): void;
@@ -20,7 +16,7 @@ export interface AiBridgeDependencies {
   conciseResponses?: boolean;
 }
 
-function tools(request: BridgeCompletionRequest): RouterCompletionRequest["tools"] | undefined {
+function tools(request: AiCompleteRequest): RouterCompletionRequest["tools"] | undefined {
   if (!request.tools || request.tools.length === 0) return undefined;
   return request.tools.map((tool) => {
     let parameters: Record<string, unknown> = {};
@@ -36,7 +32,7 @@ function tools(request: BridgeCompletionRequest): RouterCompletionRequest["tools
   });
 }
 
-function reasoningEnabled(request: BridgeCompletionRequest): boolean {
+function reasoningEnabled(request: AiCompleteRequest): boolean {
   if (request.showReasoning) return true;
   return !["", "auto", "off", "none"].includes((request.reasoningEffort ?? "").trim().toLowerCase());
 }
@@ -45,8 +41,11 @@ function reasoningChunk(part: ReasoningStreamPart): AiChunk {
   return part.type === "thinking" ? { thinking: part.delta } : { text: part.delta };
 }
 
-export async function* completeForAstra(request: BridgeCompletionRequest, dependencies: AiBridgeDependencies): AsyncIterable<AiChunk | string> {
-  const selectedModel = await dependencies.selectedModel();
+export async function* completeForAstra(
+  request: AiCompleteRequest,
+  dependencies: AiBridgeDependencies,
+): AsyncIterable<AiChunk | string> {
+  const selectedModel = await dependencies.selectedModel(request.model);
   if (!selectedModel) throw new Error("Выберите модель на странице плагина PrimeAI");
   const strict = await dependencies.strictModel();
   const showReasoning = reasoningEnabled(request);
@@ -55,7 +54,7 @@ export async function* completeForAstra(request: BridgeCompletionRequest, depend
     model: selectedModel,
     messages: request.messages.map((msg) => ({
       role: msg.role,
-      content: normalizeMessageContent(msg.content),
+      content: messageContentWithImages(msg.content, msg.images),
       toolCallId: msg.toolCallId || undefined,
       toolCalls: msg.toolCalls?.length
         ? msg.toolCalls.map((tc) => ({
@@ -82,7 +81,7 @@ export async function* completeForAstra(request: BridgeCompletionRequest, depend
     }
     if (event.type === "thinking" && showReasoning) yield { thinking: event.delta };
     if (event.type === "tool_call") {
-      let call = event.call.name === "web_search" && dependencies.webSearchToolName
+      const call = event.call.name === "web_search" && dependencies.webSearchToolName
         ? { ...event.call, name: dependencies.webSearchToolName }
         : event.call;
       yield { toolCall: call };

@@ -18,7 +18,7 @@ export interface PublicModel {
 export type GenerationKind = Exclude<ModelKind, "text">;
 
 export interface GenerationResult {
-  assets: Array<{ url?: string; base64?: string }>;
+  assets: Array<{ url?: string; base64?: string; contentType?: string }>;
   providerName: string;
   publicModelId: string;
   upstreamModelId: string;

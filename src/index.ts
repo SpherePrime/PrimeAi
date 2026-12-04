@@ -3,15 +3,13 @@ import { plugin, s, tool, UiContrib } from "astra-plugin-sdk";
 import { PrimeAiRuntime } from "./runtime.js";
 import { primeIconSvg } from "./brand.js";
 import { createWebSearchTool } from "./web-search-tool.js";
-import { AstraHostBridge, resolveAstraHost } from "./astra-host.js";
-
 import { AccountAuth } from "./account-auth.js";
 import { withAccountChat } from "./account-chat.js";
+
 const pluginDirectory = process.env.ASTRA_PLUGIN_DIR || process.cwd();
 let account: AccountAuth | undefined;
 function getAccount(): AccountAuth { return account ??= new AccountAuth(pluginDirectory); }
 let runtime: PrimeAiRuntime | undefined;
-let host: AstraHostBridge | undefined;
 
 function getRuntime(): PrimeAiRuntime {
   if (!runtime) {
@@ -21,35 +19,24 @@ function getRuntime(): PrimeAiRuntime {
   return runtime;
 }
 
-function startAstraHost(): void {
-  if (host) return;
-  const connection = resolveAstraHost();
-  if (!connection) return;
-  host = new AstraHostBridge(connection, pluginDirectory);
-  getRuntime().attachHost(host);
-  void host.start();
-}
-
 const fileTtlNotice = "Ссылка временная: файл будет удалён через 15 минут.";
 
-function assetUrl(asset: { url?: string; base64?: string; contentType?: string }): string {
+function videoAssetUrl(asset: { url?: string; base64?: string; contentType?: string }): string {
   if (asset.url) return asset.url;
   if (asset.base64) {
-    const mime = asset.contentType?.startsWith("video/") ? "video/mp4" : "image/png";
+    const mime = asset.contentType?.startsWith("video/") ? asset.contentType : "video/mp4";
     return `data:${mime};base64,${asset.base64}`;
   }
   return "";
 }
 
-function renderAssets(kind: "image" | "video", assets: Array<{ url?: string; base64?: string; contentType?: string }>): string {
+function renderVideoAssets(assets: Array<{ url?: string; base64?: string; contentType?: string }>): string {
   const rendered = assets
-    .map((asset) => assetUrl(asset))
+    .map((asset) => videoAssetUrl(asset))
     .filter((url) => url.length > 0)
     .map((url, index) => {
-      const label = kind === "video"
-        ? (assets.length > 1 ? `Видео ${index + 1}` : "Скачать видео")
-        : (assets.length > 1 ? `Сгенерированное изображение ${index + 1}` : "Сгенерированное изображение");
-      return kind === "video" ? `[${label}](${url})` : `![${label}](${url})`;
+      const label = assets.length > 1 ? `Видео ${index + 1}` : "Скачать видео";
+      return `[${label}](${url})`;
     });
   if (rendered.length === 0) return "";
   return `${rendered.join("\n\n")}\n\n${fileTtlNotice}`;
@@ -58,31 +45,18 @@ function renderAssets(kind: "image" | "video", assets: Array<{ url?: string; bas
 export const app = plugin({
   id: "dwertyfa-prime-ai",
   ai: {
+    models: () => getRuntime().aiModelList(),
     complete: (request, context) => withAccountChat(
       async () => (await getAccount().state()).signedIn,
       () => getRuntime().complete(request, context.pluginId || "dwertyfa-prime-ai", completionSignal()),
     ),
   },
+  image: {
+    generate: (request, ctx) => getRuntime().generateImage(request, ctx),
+    models: () => getRuntime().imageModelList(),
+  },
   tools: {
     primeai_web_search: createWebSearchTool((query, limit) => getRuntime().search(query, limit, AbortSignal.timeout(60_000))),
-    primeai_generate_image: tool({
-      description: "Сгенерировать изображение по запросу пользователя и вернуть готовую markdown-картинку. Вызывай, когда пользователь просит картинку, иллюстрацию или изображение. После генерации ОБЯЗАТЕЛЬНО сообщи пользователю отдельной фразой: \"Изображение доступно по временной ссылке 15 минут, потом файл автоматически удалится\".",
-      input: s.object({
-        prompt: s.string().optional().describe("Точное описание изображения, которое нужно сгенерировать"),
-        size: s.string().optional().describe("Размер изображения, например 1024x1024"),
-        n: s.integer().optional().describe("Количество изображений (1-4)"),
-      }),
-      run: async ({ prompt, size, n }) => {
-        try {
-          const result = await getRuntime().generate("image", { prompt: prompt?.trim() || "", size, n }, AbortSignal.timeout(15 * 60_000));
-          const rendered = renderAssets("image", result.assets);
-          if (!rendered) return { success: false, error: "Сервер не вернул изображение" };
-          return { success: true, result: rendered };
-        } catch (error) {
-          return { success: false, error: error instanceof Error ? error.message : "Ошибка генерации изображения" };
-        }
-      },
-    }),
     primeai_generate_video: tool({
       description: "Сгенерировать видео по запросу пользователя и вернуть ссылку. Вызывай, когда пользователь просит видеоролик, анимацию или видео. После генерации ОБЯЗАТЕЛЬНО сообщи пользователю отдельной фразой: \"Видео доступно по временной ссылке 15 минут, потом файл автоматически удалится\".",
       input: s.object({
@@ -90,10 +64,15 @@ export const app = plugin({
         durationSeconds: s.integer().optional().describe("Длительность видео в секундах"),
         size: s.string().optional().describe("Разрешение видео, например 1280x720"),
       }),
-      run: async ({ prompt, durationSeconds, size }) => {
+      run: async ({ prompt, durationSeconds, size }, ctx) => {
         try {
-          const result = await getRuntime().generate("video", { prompt: prompt?.trim() || "", durationSeconds, size }, AbortSignal.timeout(15 * 60_000));
-          const rendered = renderAssets("video", result.assets);
+          const result = await getRuntime().generate(
+            "video",
+            { prompt: prompt?.trim() || "", durationSeconds, size },
+            AbortSignal.timeout(15 * 60_000),
+            ctx,
+          );
+          const rendered = renderVideoAssets(result.assets);
           if (!rendered) return { success: false, error: "Сервер не вернул видео" };
           return { success: true, result: rendered };
         } catch (error) {
@@ -130,11 +109,7 @@ export const app = plugin({
       pingModel: (params) => getRuntime().pingModel(String(record(params).modelId ?? "")),
     },
   },
-  onStart: () => startAstraHost(),
-  onShutdown: () => {
-    host?.stop();
-    return getRuntime().shutdown();
-  },
+  onShutdown: () => getRuntime().shutdown(),
   healthCheck: async () => {
     try {
       const state = await getRuntime().publicState();
