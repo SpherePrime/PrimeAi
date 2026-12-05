@@ -453,11 +453,18 @@ function init() {
     if (state) conciseResponses.disabled = false;
     return refreshLimitsNow(false);
   });
-  setInterval(() => {
-    if (!document.hidden && !conciseResponses.disabled && !document.activeElement?.closest(".model-picker") && !document.querySelector('[data-busy="true"]')) {
+  const syncPendingNavigation = () => {
+    if (!document.hidden && !conciseResponses.disabled) {
       void run("getState").then((state) => {
         if (state?.openPlansRequested) void openPlansView();
       });
+    }
+  };
+  document.addEventListener("visibilitychange", syncPendingNavigation);
+  window.addEventListener("focus", syncPendingNavigation);
+  setInterval(() => {
+    if (!document.hidden && !conciseResponses.disabled && !document.activeElement?.closest(".model-picker") && !document.querySelector('[data-busy="true"]')) {
+      syncPendingNavigation();
     }
   }, 5_000);
 }

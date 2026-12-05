@@ -24,7 +24,7 @@
       function handleEvent(event, payload) {
         if (event === "open_primeai_plans" || (payload && payload.openPlans)) {
           if (typeof bridge.navigateTo === "function") {
-            try { bridge.navigateTo("primeai-settings"); } catch (e) {}
+            try { bridge.navigateTo("plugin:dwertyfa-prime-ai:primeai-settings"); } catch (e) {}
           }
         }
       }
