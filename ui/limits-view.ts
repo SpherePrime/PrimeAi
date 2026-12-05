@@ -48,17 +48,19 @@ function formatResetIn(seconds: number): string {
   return remHours > 0 ? `Сброс через ${days} д ${remHours} ч` : `Сброс через ${days} д`;
 }
 
-function toneForPercent(percent: number): "ok" | "warn" | "crit" {
-  if (percent >= 90) return "crit";
-  if (percent >= 70) return "warn";
+function toneForRemainingPercent(remainingPercent: number): "ok" | "warn" | "crit" {
+  if (remainingPercent <= 10) return "crit";
+  if (remainingPercent <= 30) return "warn";
   return "ok";
 }
 
 function buildWindowCard(label: string, win: UiLimitWindow): HTMLElement {
   const card = document.createElement("div");
   card.className = "limits-window";
-  const pct = Math.max(0, Math.min(100, Math.round(win.percent)));
-  card.dataset.tone = toneForPercent(pct);
+  const hasLimit = win.limitTokens > 0 || win.limitRequests > 0;
+  const usedPct = Math.max(0, Math.min(100, Math.round(win.percent)));
+  const remainingPct = hasLimit ? Math.max(0, 100 - usedPct) : 100;
+  card.dataset.tone = toneForRemainingPercent(remainingPct);
 
   const top = document.createElement("div");
   top.className = "limits-window-top";
@@ -69,7 +71,7 @@ function buildWindowCard(label: string, win: UiLimitWindow): HTMLElement {
 
   const pctEl = document.createElement("span");
   pctEl.className = "limits-window-pct";
-  pctEl.textContent = win.limitTokens > 0 || win.limitRequests > 0 ? `${pct}%` : "∞";
+  pctEl.textContent = hasLimit ? `${remainingPct}%` : "∞";
 
   top.append(labelEl, pctEl);
 
@@ -77,7 +79,7 @@ function buildWindowCard(label: string, win: UiLimitWindow): HTMLElement {
   meter.className = "limits-meter";
   const fill = document.createElement("div");
   fill.className = "limits-meter-fill";
-  fill.style.width = `${win.limitTokens > 0 || win.limitRequests > 0 ? pct : 0}%`;
+  fill.style.width = `${remainingPct}%`;
   meter.append(fill);
 
   const meta = document.createElement("div");
@@ -86,22 +88,25 @@ function buildWindowCard(label: string, win: UiLimitWindow): HTMLElement {
   const usageEl = document.createElement("span");
   const strongUsage = document.createElement("strong");
   if (win.limitTokens > 0) {
-    strongUsage.textContent = `${formatTokenAmount(win.usedTokens)} / ${formatTokenAmount(win.limitTokens)}`;
-    usageEl.append(strongUsage, " ток.");
+    const remainingTokens = Math.max(0, win.limitTokens - win.usedTokens);
+    strongUsage.textContent = `${formatTokenAmount(remainingTokens)} / ${formatTokenAmount(win.limitTokens)}`;
+    usageEl.append("Ост. ", strongUsage, " ток.");
   } else if (win.limitRequests > 0) {
-    strongUsage.textContent = `${win.usedRequests} / ${win.limitRequests}`;
-    usageEl.append(strongUsage, " запр.");
+    const remainingRequests = Math.max(0, win.limitRequests - win.usedRequests);
+    strongUsage.textContent = `${remainingRequests} / ${win.limitRequests}`;
+    usageEl.append("Ост. ", strongUsage, " запр.");
   } else {
     strongUsage.textContent = formatTokenAmount(win.usedTokens);
     usageEl.append(strongUsage, " · без лимита");
   }
 
   if (win.limitTokens > 0 && win.limitRequests > 0) {
-    usageEl.append(` · ${win.usedRequests}/${win.limitRequests} запр.`);
+    const remainingRequests = Math.max(0, win.limitRequests - win.usedRequests);
+    usageEl.append(` · ${remainingRequests}/${win.limitRequests} запр.`);
   }
 
   const resetEl = document.createElement("span");
-  resetEl.textContent = win.limitTokens > 0 || win.limitRequests > 0 ? formatResetIn(win.resetInSeconds) : "Активно";
+  resetEl.textContent = hasLimit ? formatResetIn(win.resetInSeconds) : "Активно";
 
   meta.append(usageEl, resetEl);
   card.append(top, meter, meta);
