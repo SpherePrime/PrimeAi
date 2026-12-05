@@ -1,6 +1,7 @@
 import { abortable, cancellableIterable } from "./request-lifecycle.js";
 import { join } from "node:path";
 import { AccountAuth } from "./account-auth.js";
+import { AppInstaller } from "./app-installer.js";
 import {
   ImageGeneration,
   type AiChunk,
@@ -67,6 +68,7 @@ const pingTimeoutMs = 10_000;
 export class PrimeAiRuntime {
   readonly account: AccountAuth;
   readonly billing: PluginBillingService;
+  readonly installer = new AppInstaller();
   private readonly client: RouterClient;
   private readonly state: PluginStateStore;
   private readonly updater: PluginUpdateChecker;

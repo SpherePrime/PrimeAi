@@ -378,20 +378,37 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 8px 10px;
+  width: 100%;
+  padding: 9px 10px;
   border-radius: 11px;
   border: 1px solid var(--pv-line);
   background: var(--pv-surface-glass);
-  transition: border-color .2s ease, transform .2s var(--pv-spring);
+  color: var(--pv-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .2s ease, background .2s ease, transform .2s var(--pv-spring);
 }
 
 .pv-plan:hover .pv-plan-eco-item {
   border-color: var(--pv-line-strong);
 }
 
+.pv-plan-eco-item:hover {
+  border-color: var(--pv-accent-line) !important;
+  background: var(--pv-accent-soft);
+  transform: translateY(-1px);
+}
+
+.pv-plan-eco-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
 .pv-plan-eco-icon {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 7px;
   display: grid;
   place-items: center;
@@ -401,8 +418,8 @@
 }
 
 .pv-plan-eco-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.9;
@@ -418,6 +435,42 @@
   font-size: 12px;
   font-weight: 700;
   color: var(--pv-text);
+}
+
+.pv-plan-eco-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--pv-muted);
+}
+
+.pv-plan-eco-dl {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--pv-muted);
+  flex: none;
+  transition: color .18s, background .18s, transform .18s;
+}
+
+.pv-plan-eco-item:hover .pv-plan-eco-dl {
+  color: var(--pv-accent);
+  background: rgba(255, 114, 48, 0.14);
+  transform: translateY(1px);
+}
+
+.pv-plan-eco-dl svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .pv-plan-btn {
@@ -1058,4 +1111,128 @@
   color: var(--pv-text);
   background: var(--pv-surface-glass);
   border-color: var(--pv-line);
+}
+
+.pv-install-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pv-install-ver {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--pv-accent-line);
+  background: var(--pv-accent-soft);
+  color: var(--pv-accent);
+  font-family: var(--pv-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pv-install-progress-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+.pv-install-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pv-install-pct {
+  font-family: var(--pv-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pv-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-install-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pv-surface-2);
+  border: 1px solid var(--pv-line);
+  overflow: hidden;
+}
+
+.pv-install-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--pv-accent), #ff9f66);
+  transition: width .25s ease;
+}
+
+.pv-install-fill.is-indeterminate {
+  width: 42%;
+  animation: pv-indeterminate 1.25s ease-in-out infinite;
+}
+
+@keyframes pv-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+.pv-install-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--pv-mono);
+  font-size: 11px;
+  color: var(--pv-muted);
+}
+
+.pv-install-cmd {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pv-line);
+  background: var(--pv-surface-2);
+}
+
+.pv-install-cmd > span {
+  font-family: var(--pv-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--pv-muted);
+}
+
+.pv-install-cmd > code {
+  font-family: var(--pv-mono);
+  font-size: 11.5px;
+  color: var(--pv-text);
+  word-break: break-all;
+}
+
+.pv-install-error-wrap {
+  display: grid;
+  gap: 16px;
+}
+
+.pv-install-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.pv-btn-secondary {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--pv-line-strong);
+  background: var(--pv-surface-2);
+  color: var(--pv-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .16s, background .16s;
+}
+
+.pv-btn-secondary:hover {
+  border-color: var(--pv-text);
+  background: rgba(255, 255, 255, 0.07);
 }

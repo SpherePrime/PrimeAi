@@ -76,23 +76,53 @@ function createAppSvg(kind: "desktop" | "cli"): SVGSVGElement {
   return svg;
 }
 
-function createAppTile(kind: "desktop" | "cli", title: string): HTMLDivElement {
-  const tile = document.createElement("div");
+function createInstallArrowSvg(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M12 4v11m0 0-4-4m4 4 4-4M5 20h14");
+  svg.append(path);
+  return svg;
+}
+
+function createAppTile(
+  kind: "desktop" | "cli",
+  title: string,
+  subtitle: string,
+  onInstallApp?: (app: "desktop" | "cli") => void,
+): HTMLButtonElement {
+  const tile = document.createElement("button");
+  tile.type = "button";
   tile.className = "pv-plan-eco-item";
+  tile.title = kind === "desktop" ? "Скачать и запустить установщик Prime Desktop" : "Установить Prime CLI командой";
 
   const icon = document.createElement("span");
   icon.className = "pv-plan-eco-icon";
   icon.append(createAppSvg(kind));
 
+  const copy = document.createElement("span");
+  copy.className = "pv-plan-eco-copy";
   const name = document.createElement("span");
   name.className = "pv-plan-eco-name";
   name.textContent = title;
+  const sub = document.createElement("span");
+  sub.className = "pv-plan-eco-sub";
+  sub.textContent = subtitle;
+  copy.append(name, sub);
 
-  tile.append(icon, name);
+  const action = document.createElement("span");
+  action.className = "pv-plan-eco-dl";
+  action.append(createInstallArrowSvg());
+
+  tile.append(icon, copy, action);
+  tile.addEventListener("click", () => {
+    onInstallApp?.(kind);
+  });
   return tile;
 }
 
-function createEcosystemBlock(): HTMLDivElement {
+function createEcosystemBlock(onInstallApp?: (app: "desktop" | "cli") => void): HTMLDivElement {
   const box = document.createElement("div");
   box.className = "pv-plan-eco";
 
@@ -109,8 +139,8 @@ function createEcosystemBlock(): HTMLDivElement {
   const grid = document.createElement("div");
   grid.className = "pv-plan-eco-grid";
   grid.append(
-    createAppTile("desktop", "Prime Desktop"),
-    createAppTile("cli", "Prime CLI"),
+    createAppTile("desktop", "Prime Desktop", "Скачать установщик", onInstallApp),
+    createAppTile("cli", "Prime CLI", "Установить в терминал", onInstallApp),
   );
 
   box.append(head, grid);
@@ -144,6 +174,7 @@ export function renderPlansView(
     listEl: HTMLElement;
   },
   onSelectPlan: (plan: UiBillingPlan) => void,
+  onInstallApp?: (app: "desktop" | "cli") => void,
 ): void {
   const { balanceEl, currentSubEl, listEl } = elements;
   balanceEl.textContent = formatRub(overview.balance);
@@ -225,7 +256,7 @@ export function renderPlansView(
       createSpecRow("Системный промпт сервера", "Отключён"),
     );
 
-    const eco = createEcosystemBlock();
+    const eco = createEcosystemBlock(onInstallApp);
 
     const btn = document.createElement("button");
     btn.type = "button";

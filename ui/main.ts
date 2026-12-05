@@ -2,6 +2,7 @@ import { mountAccount } from "./account";
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountAccount); else mountAccount();
 
 import { createCheckoutController, type UiCheckoutState, type UiPaymentMethod } from "./checkout-view";
+import { createInstallController } from "./install-view";
 import { formatTokenAmount, renderLimitsCard, type UiLimitsSnapshot } from "./limits-view";
 import { ModelPicker, type ModelOption } from "./model-picker";
 import { swapText } from "./motion";
@@ -107,6 +108,7 @@ let imagePicker: ModelPicker;
 let videoPicker: ModelPicker;
 let billingCache: UiBillingOverview | null = null;
 let checkoutController: ReturnType<typeof createCheckoutController> | null = null;
+let installController: ReturnType<typeof createInstallController> | null = null;
 
 function showToast(message: string, bad = false) {
   const { toast } = getElements();
@@ -281,6 +283,9 @@ async function openPlansView(): Promise<void> {
       (plan: UiBillingPlan) => {
         checkoutController?.open(plan, billingCache?.balance ?? 0);
       },
+      (app) => {
+        void installController?.start(app);
+      },
     );
   } catch (failure) {
     const msg = failure instanceof Error ? failure.message : "Не удалось загрузить тарифы";
@@ -377,6 +382,14 @@ function init() {
       showToast("Подписка активирована");
     },
   });
+  installController = createInstallController({
+    modalEl: document.getElementById("install-modal")!,
+    titleEl: document.getElementById("install-title")!,
+    versionEl: document.getElementById("install-version")!,
+    bodyEl: document.getElementById("install-body")!,
+    closeBtn: document.getElementById("install-close") as HTMLButtonElement,
+    callBackend: callRaw,
+  });
 
   const elements = getElements();
   elements.openPlansBtn.addEventListener("click", () => { void openPlansView(); });
@@ -391,7 +404,10 @@ function init() {
     void openPlansView();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeLockedModelModal();
+    if (event.key === "Escape") {
+      closeLockedModelModal();
+      installController?.close();
+    }
   });
 
   document.querySelector("#refresh")!.addEventListener("click", () => { void run("refreshModels", {}, "Модели обновлены"); });

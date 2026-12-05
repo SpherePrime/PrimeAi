@@ -135,6 +135,12 @@ export const app = plugin({
       billingState: () => getRuntime().billing.checkoutSnapshot(),
       billingCancel: () => getRuntime().billing.cancelCheckout(),
       billingOpenLink: () => getRuntime().billing.openPaymentUrl(),
+      installApp: (params) => {
+        const rawApp = String(record(params).app ?? "desktop");
+        return getRuntime().installer.startInstall(rawApp === "cli" ? "cli" : "desktop");
+      },
+      installState: () => getRuntime().installer.state(),
+      installReset: () => getRuntime().installer.reset(),
       refreshModels: () => getRuntime().refreshModels(),
       selectModel: (params) => getRuntime().selectModel(String(record(params).modelId ?? "")),
       selectImageModel: (params) => getRuntime().selectImageModel(String(record(params).modelId ?? "")),
