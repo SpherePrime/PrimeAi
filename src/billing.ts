@@ -18,7 +18,8 @@ function idleCheckout(): PluginBillingCheckoutView {
     orderId: "",
     paymentUrl: null,
     qrCodeDataUrl: null,
-    error: "",
+    qrText: null,
+    errorMessage: "",
     expiresAt: null,
   };
 }
@@ -48,9 +49,9 @@ export class PluginBillingService {
     return this.checkoutSnapshot();
   }
 
-  openPaymentUrl(): { ok: boolean; error?: string } {
+  openPaymentUrl(): { ok: boolean; message?: string } {
     const url = this.checkout.paymentUrl;
-    if (!url) return { ok: false, error: "Ссылка оплаты недоступна" };
+    if (!url) return { ok: false, message: "Ссылка оплаты недоступна" };
     openExternalUrl(url);
     return { ok: true };
   }
@@ -72,7 +73,8 @@ export class PluginBillingService {
       orderId: "",
       paymentUrl: null,
       qrCodeDataUrl: null,
-      error: "",
+      qrText: null,
+      errorMessage: "",
       expiresAt: null,
     };
 
@@ -103,12 +105,12 @@ export class PluginBillingService {
 
       void this.loadRequisitesAndPoll(created.orderId, flow);
       return this.checkoutSnapshot();
-    } catch (error) {
+    } catch (failure) {
       if (flow !== this.flow) return this.checkoutSnapshot();
       this.checkout = {
         ...this.checkout,
         step: "error",
-        error: error instanceof Error ? error.message : "Не удалось создать оплату",
+        errorMessage: failure instanceof Error ? failure.message : "Не удалось создать оплату",
       };
       return this.checkoutSnapshot();
     }
@@ -125,10 +127,11 @@ export class PluginBillingService {
       this.checkout = {
         ...this.checkout,
         step: "pending",
-        paymentUrl: req.payment_url ?? this.checkout.paymentUrl,
-        qrCodeDataUrl: req.qr_code_data_url ?? null,
+        paymentUrl: req.payment_link ?? req.payment_url ?? this.checkout.paymentUrl,
+        qrCodeDataUrl: req.qr_image ?? req.qr_code_data_url ?? null,
+        qrText: req.qr ?? null,
       };
-    } catch (error) {
+    } catch (failure) {
       if (flow !== this.flow) return;
       if (this.checkout.paymentUrl) {
         this.checkout = {
@@ -139,7 +142,7 @@ export class PluginBillingService {
         this.checkout = {
           ...this.checkout,
           step: "error",
-          error: error instanceof Error ? error.message : "Не удалось получить реквизиты",
+          errorMessage: failure instanceof Error ? failure.message : "Не удалось получить реквизиты",
         };
         return;
       }
@@ -166,7 +169,7 @@ export class PluginBillingService {
         this.checkout = {
           ...this.checkout,
           step: "failed",
-          error: "Оплата не прошла или истекло время ожидания.",
+          errorMessage: "Оплата не прошла или истекло время ожидания.",
         };
       }
     } catch {}

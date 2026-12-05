@@ -169,6 +169,9 @@ export class RouterClient {
 
   async getBillingRequisites(orderId: string): Promise<{
     status?: string;
+    qr?: string;
+    qr_image?: string;
+    payment_link?: string;
     qr_code_data_url?: string;
     payment_url?: string;
     error?: string;
@@ -182,6 +185,9 @@ export class RouterClient {
     });
     const payload = await response.json().catch(() => ({})) as {
       status?: string;
+      qr?: string;
+      qr_image?: string;
+      payment_link?: string;
       qr_code_data_url?: string;
       payment_url?: string;
       error?: string;

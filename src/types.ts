@@ -76,7 +76,8 @@ export interface PluginBillingCheckoutView {
   orderId: string;
   paymentUrl: string | null;
   qrCodeDataUrl: string | null;
-  error: string;
+  qrText: string | null;
+  errorMessage: string;
   expiresAt: string | null;
 }
 

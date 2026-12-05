@@ -12,7 +12,8 @@ export interface UiCheckoutState {
   orderId: string;
   paymentUrl: string | null;
   qrCodeDataUrl: string | null;
-  error: string;
+  qrText?: string | null;
+  errorMessage: string;
   expiresAt: string | null;
 }
 
@@ -198,7 +199,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
     titleEl.textContent = "Не удалось оплатить";
     const errText = document.createElement("p");
     errText.className = "pv-sub";
-    errText.textContent = state.error || "Платёж отменён или истёк.";
+    errText.textContent = state.errorMessage || "Платёж отменён или истёк.";
     const retryBtn = document.createElement("button");
     retryBtn.type = "button";
     retryBtn.className = "pv-btn-ghost";
@@ -226,7 +227,8 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       orderId: "",
       paymentUrl: null,
       qrCodeDataUrl: null,
-      error: "",
+      qrText: null,
+      errorMessage: "",
       expiresAt: null,
     });
 

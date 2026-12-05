@@ -87,7 +87,11 @@ async function callRaw<T>(method: string, params: Record<string, unknown> = {}):
   if (!bridge || typeof bridge.callBackend !== "function") {
     throw new Error("Мост Astra не загрузился. Перезапустите плагин.");
   }
-  return bridge.callBackend(method, params) as Promise<T>;
+  const raw = await bridge.callBackend(method, params);
+  if (typeof raw === "string") {
+    return raw.trim() ? JSON.parse(raw) as T : ({} as T);
+  }
+  return raw as T;
 }
 
 function call(method: string, params: Record<string, unknown> = {}): Promise<UiState> {
