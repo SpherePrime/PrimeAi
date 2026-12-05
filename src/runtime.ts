@@ -17,6 +17,12 @@ import { addAutomaticModel, automaticModelId } from "./automatic-model.js";
 import { resolveClientId } from "./client-identity.js";
 import { loadDeployment } from "./deployment.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
+import {
+  formatLimitChatNotice,
+  formatPlanRequiredChatNotice,
+  PluginLimitExceededError,
+  PluginPlanRequiredError,
+} from "./limit-error.js";
 import { PluginUpdateChecker, type PluginUpdateCheckerOptions } from "./plugin-updater.js";
 import { ensurePrimeAiProvidersSelected } from "./provider-setup.js";
 import { PluginBillingService } from "./billing.js";
@@ -38,6 +44,7 @@ export interface RuntimePublicState {
   imageModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel">>;
   videoModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel">>;
   limits: PluginLimitsSnapshot | null;
+  openPlansRequested?: boolean;
   connected: boolean;
   lastRoute: Extract<RouterEvent, { type: "route" }> | null;
   lastPing: RuntimePingResult | null;
@@ -67,6 +74,8 @@ export class PrimeAiRuntime {
   private readonly activeRequests = new Set<AbortController>();
   private models: PublicModel[] = [];
   private limits: PluginLimitsSnapshot | null = null;
+  private pendingOpenPlans = false;
+  private hostHandle: PluginContext["host"] | null = null;
   private lastRoute: Extract<RouterEvent, { type: "route" }> | null = null;
   private lastPing: RuntimePingResult | null = null;
   private lastError = "";
@@ -80,7 +89,9 @@ export class PrimeAiRuntime {
     this.pluginDirectory = pluginDirectory;
     const deployment = loadDeployment(pluginDirectory);
     this.account = account ?? new AccountAuth(pluginDirectory);
-    this.client = new RouterClient(deployment.serverUrl, deployment.pluginToken, fetch, () => this.account.getToken());
+    this.client = new RouterClient(deployment.serverUrl, deployment.pluginToken, fetch, () => this.account.getToken(), undefined, (limits) => {
+      this.limits = limits;
+    });
     this.state = new PluginStateStore(join(pluginDirectory, "primeai-state.json"));
     this.updater = new PluginUpdateChecker(pluginDirectory, updateOptions);
     this.billing = new PluginBillingService(this.client, async (limits) => {
@@ -91,6 +102,18 @@ export class PrimeAiRuntime {
       }
       await this.refreshModels().catch(() => undefined);
     });
+  }
+
+  setHost(host: PluginContext["host"] | null | undefined): void {
+    this.hostHandle = host ?? null;
+  }
+
+  private openPlansInAstra(): void {
+    this.pendingOpenPlans = true;
+    const host = this.hostHandle ?? this.pluginContext?.host ?? null;
+    if (host && typeof host.pushToUi === "function") {
+      void host.pushToUi("open_primeai_plans", JSON.stringify({ openPlans: true })).catch(() => {});
+    }
   }
 
   checkForRequiredUpdate(signal?: AbortSignal): Promise<string | null> {
@@ -150,6 +173,19 @@ export class PrimeAiRuntime {
       });
       this.lastError = "";
     } catch (error) {
+      if (error instanceof PluginLimitExceededError) {
+        if (error.limits) this.limits = error.limits;
+        this.lastError = error.serverMessage;
+        this.openPlansInAstra();
+        yield { text: formatLimitChatNotice(error) };
+        return;
+      }
+      if (error instanceof PluginPlanRequiredError) {
+        this.lastError = error.serverMessage;
+        this.openPlansInAstra();
+        yield { text: formatPlanRequiredChatNotice(error) };
+        return;
+      }
       const userError = toUserFacingError(error);
       this.lastError = userError.message;
       throw userError;
@@ -284,6 +320,17 @@ export class PrimeAiRuntime {
       this.lastError = "";
       return result;
     } catch (error) {
+      if (error instanceof PluginLimitExceededError) {
+        if (error.limits) this.limits = error.limits;
+        this.lastError = error.serverMessage;
+        this.openPlansInAstra();
+        throw error;
+      }
+      if (error instanceof PluginPlanRequiredError) {
+        this.lastError = error.serverMessage;
+        this.openPlansInAstra();
+        throw error;
+      }
       this.lastError = toUserFacingError(error).message;
       throw error;
     } finally {
@@ -414,9 +461,13 @@ export class PrimeAiRuntime {
     return this.publicState();
   }
 
-  async publicState(): Promise<RuntimePublicState> {
+  async publicState(consumeOpenPlans = false): Promise<RuntimePublicState> {
     const selected = await this.state.load();
     const update = this.updater.snapshot();
+    const openPlansRequested = consumeOpenPlans && this.pendingOpenPlans;
+    if (openPlansRequested) {
+      this.pendingOpenPlans = false;
+    }
     return {
       selectedModelId: selected.selectedModelId,
       imageModelId: selected.imageModelId,
@@ -428,6 +479,7 @@ export class PrimeAiRuntime {
       imageModels: this.models.filter((model) => model.kind === "image").map(({ id, name, locked, planLabel }) => ({ id, name, locked: locked === true, planLabel: planLabel ?? null })),
       videoModels: this.models.filter((model) => model.kind === "video").map(({ id, name, locked, planLabel }) => ({ id, name, locked: locked === true, planLabel: planLabel ?? null })),
       limits: this.limits,
+      openPlansRequested,
       connected: this.models.length > 0 && !this.lastError,
       lastRoute: this.lastRoute,
       lastPing: this.lastPing,

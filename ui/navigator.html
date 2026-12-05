@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>PrimeAI Navigator</title>
+  <script src="http://astra-plugin.localhost/bridge/astra-bridge.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      background: transparent;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <script>
+    (function () {
+      var bridge = window.astra;
+      if (!bridge) return;
+      function handleEvent(event, payload) {
+        if (event === "open_primeai_plans" || (payload && payload.openPlans)) {
+          if (typeof bridge.navigateTo === "function") {
+            try { bridge.navigateTo("primeai-settings"); } catch (e) {}
+          }
+        }
+      }
+      if (typeof bridge.on === "function") {
+        bridge.on("open_primeai_plans", function (payload) {
+          handleEvent("open_primeai_plans", payload);
+        });
+      }
+      if (typeof bridge.onBackendMessage === "function") {
+        bridge.onBackendMessage(function (msg) {
+          if (!msg) return;
+          handleEvent(msg.event || msg.type || "", msg.payload || msg);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

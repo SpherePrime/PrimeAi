@@ -7,6 +7,12 @@ import {
 } from "astra-plugin-sdk";
 import { CompletionError } from "./completion-error.js";
 import { isTransientConnectionError } from "./connection-retry.js";
+import {
+  formatLimitChatNotice,
+  formatPlanRequiredChatNotice,
+  PluginLimitExceededError,
+  PluginPlanRequiredError,
+} from "./limit-error.js";
 import type { GenerationResult, PublicModel } from "./types.js";
 import { GenerationLimitError, MaintenanceModeError, UpdateRequiredError } from "./user-errors.js";
 
@@ -76,6 +82,12 @@ async function extractImageBytes(
 }
 
 export function mapImageGenerationError(error: unknown): ImageResponse {
+  if (error instanceof PluginLimitExceededError) {
+    return ImageGeneration.refuse("rate_limited", formatLimitChatNotice(error));
+  }
+  if (error instanceof PluginPlanRequiredError) {
+    return ImageGeneration.refuse("not_configured", formatPlanRequiredChatNotice(error));
+  }
   if (error instanceof UpdateRequiredError) {
     return ImageGeneration.refuse("unavailable", error.message);
   }

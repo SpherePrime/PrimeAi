@@ -15,6 +15,7 @@ import type {
 import { MaintenanceModeError } from "./user-errors.js";
 import { isTransientConnectionError } from "./connection-retry.js";
 import { CompletionError } from "./completion-error.js";
+import { PluginLimitExceededError, PluginPlanRequiredError, type LimitWindowKind } from "./limit-error.js";
 import { SessionToken } from "./session-token.js";
 
 type FetchFunction = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -47,6 +48,7 @@ export class RouterClient {
     private readonly fetchRequest: FetchFunction = fetch,
     private readonly accountToken?: () => Promise<string>,
     private readonly deadlines: { completionTimeoutMs?: number; idleTimeoutMs?: number } = {},
+    private readonly onLimits?: (limits: PluginLimitsSnapshot) => void,
   ) {
     this.sessionToken = new SessionToken(serverUrl, fetchRequest, accountToken);
   }
@@ -239,17 +241,34 @@ export class RouterClient {
       let errorBody = "";
       try { errorBody = await response.text(); } catch {}
       if (response.status === 403) {
-        let parsed: { code?: string; error?: string } = {};
+        let parsed: { code?: string; error?: string; allowedTariffNames?: unknown } = {};
         try { parsed = JSON.parse(errorBody); } catch {}
         if (parsed.code === "PLAN_REQUIRED") {
-          throw new Error(`PLAN_REQUIRED: ${parsed.error || "Модель доступна только по платной подписке"}`);
+          const names = Array.isArray(parsed.allowedTariffNames)
+            ? parsed.allowedTariffNames.filter((n): n is string => typeof n === "string")
+            : [];
+          throw new PluginPlanRequiredError(parsed.error || "Модель доступна только по платной подписке", names);
         }
       }
       if (response.status === 429) {
-        let parsed: { error?: string; code?: string; used?: number; limit?: number; windowHours?: number } = {};
+        let parsed: {
+          error?: string;
+          code?: string;
+          window?: unknown;
+          exceeded?: unknown;
+          resetInSeconds?: unknown;
+          limits?: PluginLimitsSnapshot | null;
+          used?: number;
+          limit?: number;
+          windowHours?: number;
+        } = {};
         try { parsed = JSON.parse(errorBody); } catch {}
         if (parsed.code === "PLUGIN_LIMIT_EXCEEDED") {
-          throw new Error(`PLUGIN_LIMIT_EXCEEDED: ${parsed.error || "Лимит токенов исчерпан"}`);
+          if (parsed.limits) this.onLimits?.(parsed.limits);
+          const win = parsed.window === "5h" || parsed.window === "7d" || parsed.window === "30d" ? parsed.window : null;
+          const exceeded = parsed.exceeded === "tokens" || parsed.exceeded === "requests" ? parsed.exceeded : null;
+          const resetSec = typeof parsed.resetInSeconds === "number" ? parsed.resetInSeconds : 0;
+          throw new PluginLimitExceededError(win, exceeded, resetSec, parsed.limits ?? null, parsed.error || "Лимит токенов исчерпан");
         }
         const detail = parsed.error || `Лимит: ${parsed.used ?? "?"}/${parsed.limit ?? "?"} запросов за ${parsed.windowHours ?? "?"} ч`;
         throw new Error(`GENERATION_LIMIT_EXCEEDED: ${detail}`);
@@ -356,6 +375,49 @@ export class RouterClient {
           if (payload.code === "MAINTENANCE_MODE") throw new MaintenanceModeError();
         } catch (error) {
           if (error instanceof MaintenanceModeError) throw error;
+        }
+      }
+      if (response.status === 403) {
+        try {
+          const payload = JSON.parse(errorBody) as { code?: unknown; error?: unknown; allowedTariffNames?: unknown };
+          if (payload.code === "PLAN_REQUIRED") {
+            const names = Array.isArray(payload.allowedTariffNames)
+              ? payload.allowedTariffNames.filter((n): n is string => typeof n === "string")
+              : [];
+            throw new PluginPlanRequiredError(
+              typeof payload.error === "string" ? payload.error : "Модель доступна только по платной подписке",
+              names,
+            );
+          }
+        } catch (error) {
+          if (error instanceof PluginPlanRequiredError) throw error;
+        }
+      }
+      if (response.status === 429) {
+        try {
+          const payload = JSON.parse(errorBody) as {
+            code?: unknown;
+            error?: unknown;
+            window?: unknown;
+            exceeded?: unknown;
+            resetInSeconds?: unknown;
+            limits?: PluginLimitsSnapshot | null;
+          };
+          if (payload.code === "PLUGIN_LIMIT_EXCEEDED") {
+            if (payload.limits) this.onLimits?.(payload.limits);
+            const win: LimitWindowKind | null = payload.window === "5h" || payload.window === "7d" || payload.window === "30d" ? payload.window : null;
+            const exceeded = payload.exceeded === "tokens" || payload.exceeded === "requests" ? payload.exceeded : null;
+            const resetSec = typeof payload.resetInSeconds === "number" ? payload.resetInSeconds : 0;
+            throw new PluginLimitExceededError(
+              win,
+              exceeded,
+              resetSec,
+              payload.limits ?? null,
+              typeof payload.error === "string" ? payload.error : "Лимит токенов исчерпан",
+            );
+          }
+        } catch (error) {
+          if (error instanceof PluginLimitExceededError) throw error;
         }
       }
       throw new CompletionError("HTTP_ERROR", [500, 502, 503, 504].includes(response.status), errorBody, response.status);

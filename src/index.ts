@@ -105,6 +105,11 @@ export const app = plugin({
         }),
         transparent: true,
       },
+      {
+        ...UiContrib.overlay("primeai-navigator", "navigator.html", { width: 1, height: 1 }),
+        transparent: true,
+        pointerEvents: false,
+      },
     ],
     onCall: {
       getAuth: async () => JSON.stringify(await getAccount().state()),
@@ -118,7 +123,7 @@ export const app = plugin({
         getRuntime().clearAccountSessionState();
         return JSON.stringify(await getAccount().state());
       },
-      getState: () => getRuntime().publicState(),
+      getState: () => getRuntime().publicState(true),
       getLimits: () => getRuntime().refreshLimits(),
       getBilling: () => getRuntime().billing.getPlansOverview(),
       billingStart: (params) => {
@@ -145,12 +150,13 @@ export const app = plugin({
     },
   },
   onStart: (ctx) => {
+    getRuntime().setHost(ctx.host);
     void getRuntime().ensureAstraProviders(ctx);
   },
   onShutdown: () => getRuntime().shutdown(),
   healthCheck: async () => {
     try {
-      const state = await getRuntime().publicState();
+      const state = await getRuntime().publicState(false);
       return { healthy: true, status: state.connected ? `PrimeAI connected: ${state.selectedModelId || "model not selected"}` : "PrimeAI configured; open plugin settings" };
     } catch (error) {
       return { healthy: false, status: error instanceof Error ? error.message : "PrimeAI configuration error" };

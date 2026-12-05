@@ -22,3 +22,4 @@ ui_contributions = true
 [permissions]
 read_user_identity = { reason = "Counts generation limits using Astra's per-plugin anonymous identity instead of device identifiers" }
 request_settings_change = { reason = "Switches Astra's chat and image providers to PrimeAI after your confirmation" }
+push_to_ui = { reason = "Opens the PrimeAI subscription page in Astra automatically when usage limits are exhausted" }

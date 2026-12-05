@@ -39,6 +39,7 @@ interface UiState {
   imageModels: PublicModel[];
   videoModels: PublicModel[];
   limits?: UiLimitsSnapshot | null;
+  openPlansRequested?: boolean;
   connected: boolean;
   lastRoute: { providerName: string; modelId: string; substituted: boolean } | null;
   lastPing: PingResult | null;
@@ -363,8 +364,20 @@ function init() {
     });
   });
   elements.pingModel.addEventListener("click", checkModelPing);
+  const bridge = window.astra as (typeof window.astra & {
+    on?: (name: string, cb: (payload: unknown) => void) => void;
+    onBackendMessage?: (cb: (msg: { event?: string; type?: string; payload?: Record<string, unknown> }) => void) => void;
+  }) | undefined;
+  bridge?.on?.("open_primeai_plans", () => { void openPlansView(); });
+  bridge?.onBackendMessage?.((msg) => {
+    if (msg?.event === "open_primeai_plans" || msg?.type === "open_primeai_plans" || msg?.payload?.openPlans) {
+      void openPlansView();
+    }
+  });
+
   void run("getState").then(state => {
     conciseResponses.disabled = !state;
+    if (state?.openPlansRequested) void openPlansView();
     return run("refreshModels");
   }).then(state => {
     if (state) conciseResponses.disabled = false;
@@ -372,7 +385,9 @@ function init() {
   });
   setInterval(() => {
     if (!document.hidden && !conciseResponses.disabled && !document.activeElement?.closest(".model-picker") && !document.querySelector('[data-busy="true"]')) {
-      void run("getState");
+      void run("getState").then((state) => {
+        if (state?.openPlansRequested) void openPlansView();
+      });
     }
   }, 5_000);
 }

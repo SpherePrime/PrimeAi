@@ -2,6 +2,7 @@ import { routingErrorMessage } from "./routing-error-message.js";
 import { isTransientConnectionError } from "./connection-retry.js";
 import { BadArguments, PluginError, RateLimited, Timeout, Unauthorized, Unavailable } from "astra-plugin-sdk";
 import { CompletionError } from "./completion-error.js";
+import { PluginLimitExceededError, PluginPlanRequiredError } from "./limit-error.js";
 
 const maintenanceMessage = "Сейчас технические работы. Повторите попытку позже";
 const genericErrorMessage = "Произошла ошибка. Повторите запрос";
@@ -42,6 +43,8 @@ function parseCompletionErrorDetail(detail: string | undefined): { code?: string
 
 export function toUserFacingError(error: unknown): Error {
   if (error instanceof PluginError) return error;
+  if (error instanceof PluginLimitExceededError) return new GenerationLimitError(error.serverMessage);
+  if (error instanceof PluginPlanRequiredError) return new Unauthorized({ message: error.serverMessage });
   if (error instanceof MaintenanceModeError) return new Unavailable({ message: maintenanceMessage });
   if (isTransientConnectionError(error)) return new Unavailable({ message: "Не удалось подключиться к серверу. Повторите запрос." });
   const raw = error instanceof Error ? error.message : String(error ?? "");

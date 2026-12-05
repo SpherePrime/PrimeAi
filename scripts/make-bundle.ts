@@ -16,6 +16,7 @@ const included = [
   "dist/index.js",
   "ui/app.js",
   "ui/index.html",
+  "ui/navigator.html",
   "ui/main.ts",
   "ui/model-picker.ts",
   "ui/styles.css",
@@ -55,6 +56,9 @@ const permissions = {
   },
   request_settings_change: {
     reason: "Switches Astra's chat and image providers to PrimeAI after your confirmation",
+  },
+  push_to_ui: {
+    reason: "Opens the PrimeAI subscription page in Astra automatically when usage limits are exhausted",
   },
 };
 
