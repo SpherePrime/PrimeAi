@@ -111,7 +111,7 @@ function buildWindowCard(label: string, win: UiLimitWindow): { node: HTMLElement
   if (win.limitTokens > 0) {
     const remainingTokens = Math.max(0, win.limitTokens - win.usedTokens);
     strongUsage.textContent = `${formatTokenAmount(remainingTokens)} / ${formatTokenAmount(win.limitTokens)}`;
-    usageEl.append("Ост. ", strongUsage, " ток.");
+    usageEl.append("Ост. ", strongUsage, " кред.");
   } else if (win.limitRequests > 0) {
     const remainingRequests = Math.max(0, win.limitRequests - win.usedRequests);
     strongUsage.textContent = `${remainingRequests} / ${win.limitRequests}`;

@@ -45,9 +45,9 @@ export function aspectRatioToSize(aspectRatio: string): string | undefined {
 
 function formatImageTokenTag(tokens: number | undefined): string {
   if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens <= 0) return "";
-  if (tokens >= 1_000_000) return `${Number((tokens / 1_000_000).toFixed(1))}M ток`;
-  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K ток`;
-  return `${Math.trunc(tokens)} ток`;
+  if (tokens >= 1_000_000) return `${Number((tokens / 1_000_000).toFixed(1))}M кред.`;
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K кред.`;
+  return `${Math.trunc(tokens)} кред.`;
 }
 
 export function toImageModelList(models: PublicModel[], selectedImageModelId: string): ImageModelList {

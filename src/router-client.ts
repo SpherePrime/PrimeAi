@@ -268,7 +268,7 @@ export class RouterClient {
           const win = parsed.window === "5h" || parsed.window === "7d" || parsed.window === "30d" ? parsed.window : null;
           const exceeded = parsed.exceeded === "tokens" || parsed.exceeded === "requests" ? parsed.exceeded : null;
           const resetSec = typeof parsed.resetInSeconds === "number" ? parsed.resetInSeconds : 0;
-          throw new PluginLimitExceededError(win, exceeded, resetSec, parsed.limits ?? null, parsed.error || "Лимит токенов исчерпан");
+          throw new PluginLimitExceededError(win, exceeded, resetSec, parsed.limits ?? null, parsed.error || "Лимит кредитов исчерпан");
         }
         const detail = parsed.error || `Лимит: ${parsed.used ?? "?"}/${parsed.limit ?? "?"} запросов за ${parsed.windowHours ?? "?"} ч`;
         throw new Error(`GENERATION_LIMIT_EXCEEDED: ${detail}`);
@@ -413,7 +413,7 @@ export class RouterClient {
               exceeded,
               resetSec,
               payload.limits ?? null,
-              typeof payload.error === "string" ? payload.error : "Лимит токенов исчерпан",
+              typeof payload.error === "string" ? payload.error : "Лимит кредитов исчерпан",
             );
           }
         } catch (error) {

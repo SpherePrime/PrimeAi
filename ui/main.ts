@@ -126,7 +126,7 @@ function toModelOption(model: PublicModel, mode: "text" | "image" | "video", aut
   if (model.id !== automaticModelId) {
     if (mode === "image") {
       const tokens = typeof model.imageGenerationTokens === "number" && model.imageGenerationTokens >= 0 ? model.imageGenerationTokens : 0;
-      badge = tokens > 0 ? `${formatTokenAmount(tokens)} ток` : "0 ток";
+      badge = tokens > 0 ? `${formatTokenAmount(tokens)} кред.` : "0 кред.";
       badgeTone = tokens > 0 ? "normal" : "cheap";
     } else if (mode === "text") {
       const mult = typeof model.tokenMultiplier === "number" && model.tokenMultiplier > 0 ? model.tokenMultiplier : 1;

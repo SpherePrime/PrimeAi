@@ -33,7 +33,7 @@ function formatRub(amount: number): string {
 function formatWindowSpec(tokens: number, requests: number): string {
   if (tokens <= 0 && requests <= 0) return "Без ограничений";
   const parts: string[] = [];
-  if (tokens > 0) parts.push(`${formatTokenAmount(tokens)} ток.`);
+  if (tokens > 0) parts.push(`${formatTokenAmount(tokens)} кред.`);
   if (requests > 0) parts.push(`${requests} запр.`);
   return parts.join(" · ");
 }
