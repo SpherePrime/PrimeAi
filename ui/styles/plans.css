@@ -361,26 +361,10 @@
 }
 
 .pv-plan-eco-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--pv-ok) 36%, transparent);
-  background: color-mix(in srgb, var(--pv-ok) 12%, transparent);
-  color: var(--pv-ok);
-  font-family: var(--pv-mono);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--pv-accent) 62%, var(--pv-text));
   white-space: nowrap;
-}
-
-.pv-plan-eco-pill::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 .pv-plan-eco-grid {
