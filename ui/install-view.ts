@@ -19,14 +19,16 @@ function formatMegabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
-function createSuccessCheck(): SVGSVGElement {
+function createSuccessCheck(): HTMLDivElement {
+  const wrap = document.createElement("div");
+  wrap.className = "pv-check-mark";
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "pv-check-mark");
   svg.setAttribute("viewBox", "0 0 24 24");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", "m5 13 4 4L19 7");
   svg.append(path);
-  return svg;
+  wrap.append(svg);
+  return wrap;
 }
 
 export function createInstallController(options: {
@@ -71,12 +73,26 @@ export function createInstallController(options: {
       const wrap = document.createElement("div");
       wrap.className = "pv-install-progress-wrap";
 
+      const stage = document.createElement("div");
+      stage.className = "pv-install-stage";
+
       const statusRow = document.createElement("div");
       statusRow.className = "pv-install-status-row";
+
+      const statusLeft = document.createElement("div");
+      statusLeft.className = "pv-install-status-left";
       const dot = document.createElement("span");
       dot.className = "pv-wait-dot";
-      dot.textContent = state.detail || "Подготовка…";
-      statusRow.append(dot);
+      dot.setAttribute("aria-hidden", "true");
+      const statusText = document.createElement("span");
+      statusText.className = "pv-install-status-text";
+      statusText.textContent = state.step === "fetching"
+        ? "Получаем последний релиз…"
+        : state.step === "downloading"
+          ? "Скачиваем установщик…"
+          : "Выполняем установку в терминале…";
+      statusLeft.append(dot, statusText);
+      statusRow.append(statusLeft);
 
       if (state.step === "downloading" && state.totalBytes > 0) {
         const pct = document.createElement("span");
@@ -96,26 +112,35 @@ export function createInstallController(options: {
       }
       track.append(fill);
 
-      wrap.append(statusRow, track);
+      stage.append(statusRow, track);
 
       if (state.step === "downloading" && (state.assetName || state.totalBytes > 0)) {
         const meta = document.createElement("div");
         meta.className = "pv-install-meta";
         const fileSpan = document.createElement("span");
+        fileSpan.className = "pv-install-filename";
         fileSpan.textContent = state.assetName || "Установщик";
         const sizeSpan = document.createElement("span");
+        sizeSpan.className = "pv-install-size";
         sizeSpan.textContent = state.totalBytes > 0
           ? `${formatMegabytes(state.downloadedBytes)} / ${formatMegabytes(state.totalBytes)}`
           : formatMegabytes(state.downloadedBytes);
         meta.append(fileSpan, sizeSpan);
-        wrap.append(meta);
+        stage.append(meta);
+      } else if (state.detail) {
+        const line = document.createElement("div");
+        line.className = "pv-install-detail-line";
+        line.textContent = state.detail;
+        stage.append(line);
       }
+
+      wrap.append(stage);
 
       if (state.commandText) {
         const cmdBox = document.createElement("div");
         cmdBox.className = "pv-install-cmd";
         const cmdLabel = document.createElement("span");
-        cmdLabel.textContent = "Выполняемая команда";
+        cmdLabel.textContent = "Команда установки";
         const cmdCode = document.createElement("code");
         cmdCode.textContent = state.commandText;
         cmdBox.append(cmdLabel, cmdCode);
@@ -131,9 +156,7 @@ export function createInstallController(options: {
       const box = document.createElement("div");
       box.className = "pv-paid-box";
 
-      const check = document.createElement("div");
-      check.className = "pv-paid-check";
-      check.append(createSuccessCheck());
+      const check = createSuccessCheck();
 
       const h3 = document.createElement("h3");
       h3.textContent = state.step === "launched" ? "Установщик запущен!" : `${appTitle} установлен!`;
