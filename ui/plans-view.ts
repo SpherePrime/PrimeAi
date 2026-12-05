@@ -148,14 +148,11 @@ export function renderPlansView(
     specs.append(
       createSpecRow("Лимит 5 часов", formatWindowSpec(plan.tokensPer5h, plan.requestsPer5h)),
       createSpecRow("Лимит 7 дней", formatWindowSpec(plan.tokensPerWeek, plan.requestsPerWeek)),
-      createSpecRow(
-        "Месячный лимит",
-        plan.monthlyEnabled
-          ? formatWindowSpec(plan.tokensPerMonth, plan.requestsPerMonth)
-          : "Нет ограничения",
-      ),
-      createSpecRow("Системный промпт сервера", "Отключён"),
     );
+    if (plan.monthlyEnabled) {
+      specs.append(createSpecRow("Месячный лимит", formatWindowSpec(plan.tokensPerMonth, plan.requestsPerMonth)));
+    }
+    specs.append(createSpecRow("Системный промпт сервера", "Отключён"));
 
     const btn = document.createElement("button");
     btn.type = "button";
