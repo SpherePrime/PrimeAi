@@ -10,9 +10,74 @@ export interface PublicModel {
   id: string;
   name: string;
   routeCount: number;
-  kind: ModelKind;
+  kind?: ModelKind;
   supportsVision?: boolean;
   generationLimit?: { hours: number; requests: number };
+  locked?: boolean;
+  planLabel?: string | null;
+  allowedTariffIds?: string[];
+  allowedTariffNames?: string[];
+}
+
+export interface PluginLimitWindowSnapshot {
+  usedTokens: number;
+  limitTokens: number;
+  usedRequests: number;
+  limitRequests: number;
+  percent: number;
+  resetAt: string | null;
+  resetInSeconds: number;
+}
+
+export interface PluginLimitsSnapshot {
+  planName: string;
+  cacheWeightPercent: number;
+  fiveHour: PluginLimitWindowSnapshot;
+  weekly: PluginLimitWindowSnapshot;
+  monthly?: PluginLimitWindowSnapshot | null;
+}
+
+export interface PluginBillingPlan {
+  id: string;
+  name: string;
+  priceMonthly: number;
+  recommended: boolean;
+  requestsPer5h: number;
+  tokensPer5h: number;
+  requestsPerWeek: number;
+  tokensPerWeek: number;
+  monthlyEnabled: boolean;
+  requestsPerMonth: number;
+  tokensPerMonth: number;
+  cacheTokenWeightPercent: number;
+}
+
+export interface PluginBillingOverview {
+  plans: PluginBillingPlan[];
+  currentPlan: {
+    id: string;
+    name: string;
+    expiresAt: string | null;
+  };
+  balance: number;
+}
+
+export type BillingPaymentMethod = "sbp" | "crypto" | "balance";
+
+export type BillingCheckoutStep = "idle" | "loading" | "pending" | "paid" | "failed" | "error";
+
+export interface PluginBillingCheckoutView {
+  active: boolean;
+  step: BillingCheckoutStep;
+  planId: string;
+  planName: string;
+  method: BillingPaymentMethod;
+  amount: number;
+  orderId: string;
+  paymentUrl: string | null;
+  qrCodeDataUrl: string | null;
+  error: string;
+  expiresAt: string | null;
 }
 
 export type GenerationKind = Exclude<ModelKind, "text">;
@@ -24,6 +89,7 @@ export interface GenerationResult {
   upstreamModelId: string;
   substituted: boolean;
   limitRemaining?: number;
+  limits?: PluginLimitsSnapshot | null;
 }
 
 export interface GenerationRequest {
@@ -72,5 +138,6 @@ export type RouterEvent =
   | { type: "text"; delta: string }
   | { type: "thinking"; delta: string }
   | { type: "tool_call"; call: { id: string; name: string; argumentsJson: string } }
+  | { type: "limits"; limits: PluginLimitsSnapshot }
   | { type: "done" }
   | { type: "error"; code: string; retryable: boolean; detail?: string };

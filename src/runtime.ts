@@ -19,9 +19,10 @@ import { loadDeployment } from "./deployment.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import { PluginUpdateChecker, type PluginUpdateCheckerOptions } from "./plugin-updater.js";
 import { ensurePrimeAiProvidersSelected } from "./provider-setup.js";
+import { PluginBillingService } from "./billing.js";
 import { RouterClient } from "./router-client.js";
 import { PluginStateStore } from "./state.js";
-import type { GenerationKind, GenerationResult, PublicModel, RouterEvent } from "./types.js";
+import type { GenerationKind, GenerationResult, PluginLimitsSnapshot, PublicModel, RouterEvent } from "./types.js";
 import { toUserFacingError, UpdateRequiredError } from "./user-errors.js";
 import { webSearchToolName } from "./web-search.js";
 import type { WebSearchResult } from "./types.js";
@@ -33,9 +34,10 @@ export interface RuntimePublicState {
   strictModel: boolean;
   conciseResponses: boolean;
   automaticModelId: string;
-  models: Array<Pick<PublicModel, "id" | "name" | "supportsVision">>;
-  imageModels: Array<Pick<PublicModel, "id" | "name">>;
-  videoModels: Array<Pick<PublicModel, "id" | "name">>;
+  models: Array<Pick<PublicModel, "id" | "name" | "supportsVision" | "locked" | "planLabel">>;
+  imageModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel">>;
+  videoModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel">>;
+  limits: PluginLimitsSnapshot | null;
   connected: boolean;
   lastRoute: Extract<RouterEvent, { type: "route" }> | null;
   lastPing: RuntimePingResult | null;
@@ -57,12 +59,14 @@ const pingTimeoutMs = 10_000;
 
 export class PrimeAiRuntime {
   readonly account: AccountAuth;
+  readonly billing: PluginBillingService;
   private readonly client: RouterClient;
   private readonly state: PluginStateStore;
   private readonly updater: PluginUpdateChecker;
   private readonly pluginDirectory: string;
   private readonly activeRequests = new Set<AbortController>();
   private models: PublicModel[] = [];
+  private limits: PluginLimitsSnapshot | null = null;
   private lastRoute: Extract<RouterEvent, { type: "route" }> | null = null;
   private lastPing: RuntimePingResult | null = null;
   private lastError = "";
@@ -79,6 +83,14 @@ export class PrimeAiRuntime {
     this.client = new RouterClient(deployment.serverUrl, deployment.pluginToken, fetch, () => this.account.getToken());
     this.state = new PluginStateStore(join(pluginDirectory, "primeai-state.json"));
     this.updater = new PluginUpdateChecker(pluginDirectory, updateOptions);
+    this.billing = new PluginBillingService(this.client, async (limits) => {
+      if (limits) {
+        this.limits = limits;
+      } else {
+        await this.refreshLimits().catch(() => null);
+      }
+      await this.refreshModels().catch(() => undefined);
+    });
   }
 
   checkForRequiredUpdate(signal?: AbortSignal): Promise<string | null> {
@@ -132,6 +144,7 @@ export class PrimeAiRuntime {
         conciseResponses: state.conciseResponses,
         complete: (payload, innerSignal) => this.client.complete(payload, innerSignal),
         onRoute: (route) => { this.lastRoute = route; },
+        onLimits: (limits) => { this.limits = limits; },
         signal: controller.signal,
         webSearchToolName: webSearchToolName(pluginId),
       });
@@ -266,6 +279,7 @@ export class PrimeAiRuntime {
         clientId: await resolveClientId(ctx, this.pluginDirectory),
       }, controller.signal);
       if (result.assets.length === 0) throw new Error("Сервер не вернул результат генерации");
+      if (result.limits) this.limits = result.limits;
       this.lastRoute = { type: "route", providerName: result.providerName, modelId: result.publicModelId, substituted: result.substituted };
       this.lastError = "";
       return result;
@@ -301,7 +315,29 @@ export class PrimeAiRuntime {
       await this.state.selectVideoModel("");
     }
     this.lastError = "";
+    const accountState = await this.account.state().catch(() => ({ signedIn: false }));
+    if (accountState.signedIn) {
+      await this.refreshLimits().catch(() => null);
+    } else {
+      this.limits = null;
+    }
     return this.publicState();
+  }
+
+  async refreshLimits(): Promise<PluginLimitsSnapshot | null> {
+    const accountState = await this.account.state().catch(() => ({ signedIn: false }));
+    if (!accountState.signedIn) {
+      this.limits = null;
+      return null;
+    }
+    const snapshot = await this.client.getLimits();
+    this.limits = snapshot;
+    return snapshot;
+  }
+
+  clearAccountSessionState(): void {
+    this.limits = null;
+    this.billing.cancelCheckout();
   }
 
   startModelSync(): void {
@@ -388,9 +424,10 @@ export class PrimeAiRuntime {
       strictModel: selected.strictModel,
       conciseResponses: selected.conciseResponses,
       automaticModelId,
-      models: this.models.filter((model) => model.kind === undefined || model.kind === "text").map(({ id, name, supportsVision }) => ({ id, name, supportsVision: supportsVision === true })),
-      imageModels: this.models.filter((model) => model.kind === "image").map(({ id, name }) => ({ id, name })),
-      videoModels: this.models.filter((model) => model.kind === "video").map(({ id, name }) => ({ id, name })),
+      models: this.models.filter((model) => model.kind === undefined || model.kind === "text").map(({ id, name, supportsVision, locked, planLabel }) => ({ id, name, supportsVision: supportsVision === true, locked: locked === true, planLabel: planLabel ?? null })),
+      imageModels: this.models.filter((model) => model.kind === "image").map(({ id, name, locked, planLabel }) => ({ id, name, locked: locked === true, planLabel: planLabel ?? null })),
+      videoModels: this.models.filter((model) => model.kind === "video").map(({ id, name, locked, planLabel }) => ({ id, name, locked: locked === true, planLabel: planLabel ?? null })),
+      limits: this.limits,
       connected: this.models.length > 0 && !this.lastError,
       lastRoute: this.lastRoute,
       lastPing: this.lastPing,

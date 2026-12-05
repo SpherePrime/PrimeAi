@@ -28,7 +28,12 @@ export function mountAccount(): void {
       button.textContent = signedIn ? "Выйти" : auth.waiting ? "Отменить вход" : "Войти через Google";
       status.textContent = auth.error || (signedIn ? auth.email : auth.waiting ? "Завершите вход в браузере…" : "Для работы плагина необходим вход");
       for (const element of Array.from(document.body.children)) {
-        if (element instanceof HTMLElement && element !== panel && !["SCRIPT", "STYLE"].includes(element.tagName)) element.hidden = !signedIn;
+        if (!(element instanceof HTMLElement) || element === panel || ["SCRIPT", "STYLE"].includes(element.tagName)) continue;
+        if (element.classList.contains("pv-modal")) {
+          if (!signedIn) element.hidden = true;
+          continue;
+        }
+        element.hidden = !signedIn;
       }
     } catch (error) { status.textContent = `Не удалось проверить авторизацию: ${error instanceof Error ? error.message : String(error)}`; }
   };

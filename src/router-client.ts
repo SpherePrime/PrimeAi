@@ -1,10 +1,20 @@
 import { abortable, cancellableIterable } from "./request-lifecycle.js";
 import { parseSse } from "./sse.js";
-import type { GenerationKind, GenerationResult, ModelTestResult, PublicModel, RouterCompletionRequest, RouterEvent } from "./types.js";
+import type {
+  BillingPaymentMethod,
+  GenerationKind,
+  GenerationResult,
+  ModelTestResult,
+  PluginBillingOverview,
+  PluginLimitsSnapshot,
+  PublicModel,
+  RouterCompletionRequest,
+  RouterEvent,
+  WebSearchResult,
+} from "./types.js";
 import { MaintenanceModeError } from "./user-errors.js";
 import { isTransientConnectionError } from "./connection-retry.js";
 import { CompletionError } from "./completion-error.js";
-import type { WebSearchResult } from "./types.js";
 import { SessionToken } from "./session-token.js";
 
 type FetchFunction = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -87,6 +97,130 @@ export class RouterClient {
     });
   }
 
+  private async vpnHeaders(): Promise<Record<string, string>> {
+    if (!this.accountToken) return {};
+    const vpnToken = await this.accountToken();
+    return { "x-vpn-token": vpnToken };
+  }
+
+  async getLimits(signal?: AbortSignal): Promise<PluginLimitsSnapshot> {
+    const timeout = AbortSignal.timeout(15_000);
+    const response = await this.request(`${this.serverUrl}/api/plugin/limits`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`PrimeAI limits request failed: ${response.status}`);
+    return await response.json() as PluginLimitsSnapshot;
+  }
+
+  async getBillingPlans(signal?: AbortSignal): Promise<PluginBillingOverview> {
+    const timeout = AbortSignal.timeout(15_000);
+    const headers = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/plans`, {
+      headers,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      throw new Error(payload.error || `Не удалось загрузить тарифы (${response.status})`);
+    }
+    return await response.json() as PluginBillingOverview;
+  }
+
+  async createBillingCheckout(
+    planId: string,
+    method: BillingPaymentMethod,
+  ): Promise<{
+    status: "pending" | "success";
+    orderId: string;
+    paymentUrl?: string | null;
+    amount: number;
+    planId: string;
+    planName: string;
+    expiresAt?: string | null;
+    balance?: number;
+    limits?: PluginLimitsSnapshot | null;
+  }> {
+    const timeout = AbortSignal.timeout(25_000);
+    const vpnHeaders = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/checkout`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...vpnHeaders },
+      body: JSON.stringify({ planId, method }),
+      signal: timeout,
+    });
+    const payload = await response.json().catch(() => ({})) as { error?: string } & Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(typeof payload.error === "string" ? payload.error : `Не удалось создать оплату (${response.status})`);
+    }
+    return payload as unknown as {
+      status: "pending" | "success";
+      orderId: string;
+      paymentUrl?: string | null;
+      amount: number;
+      planId: string;
+      planName: string;
+      expiresAt?: string | null;
+      balance?: number;
+      limits?: PluginLimitsSnapshot | null;
+    };
+  }
+
+  async getBillingRequisites(orderId: string): Promise<{
+    status?: string;
+    qr_code_data_url?: string;
+    payment_url?: string;
+    error?: string;
+  }> {
+    const timeout = AbortSignal.timeout(15_000);
+    const vpnHeaders = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/requisites/${encodeURIComponent(orderId)}`, {
+      headers: vpnHeaders,
+      signal: timeout,
+      cache: "no-store",
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      status?: string;
+      qr_code_data_url?: string;
+      payment_url?: string;
+      error?: string;
+    };
+    if (!response.ok) {
+      throw new Error(payload.error || `Не удалось получить реквизиты (${response.status})`);
+    }
+    return payload;
+  }
+
+  async checkBillingStatus(orderId: string): Promise<{
+    status: string;
+    planId?: string;
+    planName?: string;
+    expiresAt?: string | null;
+    limits?: PluginLimitsSnapshot | null;
+    error?: string;
+  }> {
+    const timeout = AbortSignal.timeout(15_000);
+    const vpnHeaders = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/status/${encodeURIComponent(orderId)}`, {
+      headers: vpnHeaders,
+      signal: timeout,
+      cache: "no-store",
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      status?: string;
+      planId?: string;
+      planName?: string;
+      expiresAt?: string | null;
+      limits?: PluginLimitsSnapshot | null;
+      error?: string;
+    };
+    if (!response.ok) {
+      throw new Error(payload.error || `Ошибка проверки оплаты (${response.status})`);
+    }
+    return { status: payload.status ?? "pending", ...payload };
+  }
+
   async generate(kind: GenerationKind, input: { prompt: string; model?: string; n?: number; size?: string; durationSeconds?: number; clientId?: string }, signal?: AbortSignal): Promise<GenerationResult> {
     const timeout = AbortSignal.timeout(generateTimeoutMs);
     const response = await this.request(`${this.serverUrl}/api/plugin/generate`, {
@@ -98,9 +232,19 @@ export class RouterClient {
     if (!response.ok) {
       let errorBody = "";
       try { errorBody = await response.text(); } catch {}
+      if (response.status === 403) {
+        let parsed: { code?: string; error?: string } = {};
+        try { parsed = JSON.parse(errorBody); } catch {}
+        if (parsed.code === "PLAN_REQUIRED") {
+          throw new Error(`PLAN_REQUIRED: ${parsed.error || "Модель доступна только по платной подписке"}`);
+        }
+      }
       if (response.status === 429) {
         let parsed: { error?: string; code?: string; used?: number; limit?: number; windowHours?: number } = {};
         try { parsed = JSON.parse(errorBody); } catch {}
+        if (parsed.code === "PLUGIN_LIMIT_EXCEEDED") {
+          throw new Error(`PLUGIN_LIMIT_EXCEEDED: ${parsed.error || "Лимит токенов исчерпан"}`);
+        }
         const detail = parsed.error || `Лимит: ${parsed.used ?? "?"}/${parsed.limit ?? "?"} запросов за ${parsed.windowHours ?? "?"} ч`;
         throw new Error(`GENERATION_LIMIT_EXCEEDED: ${detail}`);
       }
@@ -122,6 +266,7 @@ export class RouterClient {
       upstreamModelId: typeof payload.upstreamModelId === "string" ? payload.upstreamModelId : "",
       substituted: payload.substituted === true,
       limitRemaining: typeof payload.limitRemaining === "number" ? payload.limitRemaining : undefined,
+      limits: payload.limits ?? null,
     };
   }
 

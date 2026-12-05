@@ -1,9 +1,12 @@
 import { mountAccount } from "./account";
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountAccount); else mountAccount();
 
+import { createCheckoutController, type UiCheckoutState, type UiPaymentMethod } from "./checkout-view";
+import { renderLimitsCard, type UiLimitsSnapshot } from "./limits-view";
 import { ModelPicker } from "./model-picker";
-import { watchTheme } from "./theme";
 import { swapText } from "./motion";
+import { renderPlansView, type UiBillingOverview, type UiBillingPlan } from "./plans-view";
+import { watchTheme } from "./theme";
 
 interface AstraBridge {
   callBackend(method: string, params: Record<string, unknown>): Promise<unknown>;
@@ -13,8 +16,10 @@ interface AstraBridge {
 interface PublicModel {
   id: string;
   name: string;
-  kind: string;
+  kind?: string;
   supportsVision?: boolean;
+  locked?: boolean;
+  planLabel?: string | null;
 }
 
 interface PingResult {
@@ -33,6 +38,7 @@ interface UiState {
   models: PublicModel[];
   imageModels: PublicModel[];
   videoModels: PublicModel[];
+  limits?: UiLimitsSnapshot | null;
   connected: boolean;
   lastRoute: { providerName: string; modelId: string; substituted: boolean } | null;
   lastPing: PingResult | null;
@@ -60,15 +66,32 @@ function getElements() {
     strictModel: document.querySelector<HTMLInputElement>("#strict-model")!,
     conciseResponses: document.querySelector<HTMLInputElement>("#concise-responses")!,
     pingModel: document.querySelector<HTMLButtonElement>("#ping-model")!,
+    workspaceView: document.querySelector<HTMLElement>("#view-workspace")!,
+    plansView: document.querySelector<HTMLElement>("#view-plans")!,
+    openPlansBtn: document.querySelector<HTMLButtonElement>("#btn-open-plans")!,
+    topPlanLabel: document.querySelector<HTMLElement>("#top-plan-label")!,
+    limitsPlanBadge: document.querySelector<HTMLElement>("#limits-plan-badge")!,
+    limitsWindows: document.querySelector<HTMLElement>("#limits-windows")!,
+    limitsFooter: document.querySelector<HTMLElement>("#limits-footer")!,
+    limitsRefreshBtn: document.querySelector<HTMLButtonElement>("#limits-refresh")!,
+    limitsUpgradeBtn: document.querySelector<HTMLButtonElement>("#limits-upgrade")!,
+    plansBackBtn: document.querySelector<HTMLButtonElement>("#plans-back")!,
+    plansBalance: document.querySelector<HTMLElement>("#plans-balance")!,
+    plansCurrent: document.querySelector<HTMLElement>("#plans-current")!,
+    plansList: document.querySelector<HTMLElement>("#plans-list")!,
   };
 }
 
-async function call(method: string, params: Record<string, unknown> = {}): Promise<UiState> {
+async function callRaw<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   const bridge = window.astra;
-  if (!bridge || typeof bridge.callBackend !== 'function') {
-    throw new Error('Мост Astra не загрузился. Перезапустите плагин.');
+  if (!bridge || typeof bridge.callBackend !== "function") {
+    throw new Error("Мост Astra не загрузился. Перезапустите плагин.");
   }
-  return bridge.callBackend(method, params) as Promise<UiState>;
+  return bridge.callBackend(method, params) as Promise<T>;
+}
+
+function call(method: string, params: Record<string, unknown> = {}): Promise<UiState> {
+  return callRaw<UiState>(method, params);
 }
 
 let toastTimer = 0;
@@ -76,17 +99,25 @@ let stateCache: UiState | null = null;
 let chatPicker: ModelPicker;
 let imagePicker: ModelPicker;
 let videoPicker: ModelPicker;
+let billingCache: UiBillingOverview | null = null;
+let checkoutController: ReturnType<typeof createCheckoutController> | null = null;
 
 function showToast(message: string, bad = false) {
   const { toast } = getElements();
   toast.textContent = message;
-  toast.className = 'toast show' + (bad ? ' bad' : '');
+  toast.className = "toast show" + (bad ? " bad" : "");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => { toast.className = 'toast'; }, 3000);
+  toastTimer = window.setTimeout(() => { toast.className = "toast"; }, 3000);
 }
 
 function toModelOption(model: PublicModel): { id: string; name: string } {
-  return { id: model.id, name: model.supportsVision ? `${model.name} · Зрение` : model.name };
+  const tags: string[] = [];
+  if (model.supportsVision) tags.push("Зрение");
+  if (model.locked) tags.push(model.planLabel ? `🔒 ${model.planLabel}` : "🔒 Подписка");
+  return {
+    id: model.id,
+    name: tags.length > 0 ? `${model.name} · ${tags.join(" · ")}` : model.name,
+  };
 }
 
 function isSpecificModelSelected(state: UiState): boolean {
@@ -119,7 +150,20 @@ function formatPing(state: UiState): string {
 
 function render(state: UiState): void {
   stateCache = state;
-  const { status, availability, route, error, strictModel, conciseResponses, ping, pingModel } = getElements();
+  const {
+    status,
+    availability,
+    route,
+    error,
+    strictModel,
+    conciseResponses,
+    ping,
+    pingModel,
+    topPlanLabel,
+    limitsPlanBadge,
+    limitsWindows,
+    limitsFooter,
+  } = getElements();
   if (state.updateAvailable) {
     status.textContent = "Нужно обновление";
     status.className = "badge";
@@ -149,6 +193,12 @@ function render(state: UiState): void {
   const specificModelSelected = Boolean(state.selectedModelId) && state.selectedModelId !== state.automaticModelId;
   pingModel.disabled = !specificModelSelected || pingModel.dataset.busy === "true";
   error.textContent = state.updateAvailable ? (state.updateMessage || state.lastError) : state.lastError;
+  renderLimitsCard(state.limits ?? null, {
+    planBadge: limitsPlanBadge,
+    topPlanChip: topPlanLabel,
+    windowsContainer: limitsWindows,
+    footerNote: limitsFooter,
+  });
 }
 
 async function run(method: string, params: Record<string, unknown> = {}, successMessage?: string): Promise<UiState | null> {
@@ -184,6 +234,67 @@ async function run(method: string, params: Record<string, unknown> = {}, success
   }
 }
 
+function showWorkspaceView(): void {
+  const { workspaceView, plansView } = getElements();
+  plansView.hidden = true;
+  workspaceView.hidden = false;
+}
+
+async function openPlansView(): Promise<void> {
+  const { workspaceView, plansView, plansBalance, plansCurrent, plansList } = getElements();
+  workspaceView.hidden = true;
+  plansView.hidden = false;
+  plansList.innerHTML = "";
+  const loadingMsg = document.createElement("div");
+  loadingMsg.className = "pv-plans-empty";
+  loadingMsg.textContent = "Загрузка тарифов PrimeAI…";
+  plansList.append(loadingMsg);
+
+  try {
+    const overview = await callRaw<UiBillingOverview>("getBilling");
+    billingCache = overview;
+    renderPlansView(
+      overview,
+      { balanceEl: plansBalance, currentSubEl: plansCurrent, listEl: plansList },
+      (plan: UiBillingPlan) => {
+        checkoutController?.open(plan, billingCache?.balance ?? 0);
+      },
+    );
+  } catch (failure) {
+    const msg = failure instanceof Error ? failure.message : "Не удалось загрузить тарифы";
+    const errBox = document.createElement("div");
+    errBox.className = "pv-plans-empty";
+    errBox.textContent = msg;
+    plansList.replaceChildren(errBox);
+    showToast(msg, true);
+  }
+}
+
+async function refreshLimitsNow(announce = false): Promise<void> {
+  const { limitsRefreshBtn, limitsPlanBadge, topPlanLabel, limitsWindows, limitsFooter } = getElements();
+  if (limitsRefreshBtn.dataset.busy === "true") return;
+  limitsRefreshBtn.dataset.busy = "true";
+  limitsRefreshBtn.disabled = true;
+  try {
+    const snapshot = await callRaw<UiLimitsSnapshot | null>("getLimits");
+    if (stateCache) {
+      stateCache = { ...stateCache, limits: snapshot };
+    }
+    renderLimitsCard(snapshot, {
+      planBadge: limitsPlanBadge,
+      topPlanChip: topPlanLabel,
+      windowsContainer: limitsWindows,
+      footerNote: limitsFooter,
+    });
+    if (announce) showToast("Лимиты обновлены");
+  } catch (failure) {
+    if (announce) showToast(failure instanceof Error ? failure.message : "Не удалось обновить лимиты", true);
+  } finally {
+    delete limitsRefreshBtn.dataset.busy;
+    limitsRefreshBtn.disabled = false;
+  }
+}
+
 function init() {
   watchTheme();
   chatPicker = new ModelPicker(document.querySelector<HTMLElement>("#chat-picker")!, {
@@ -200,12 +311,32 @@ function init() {
     onSelect: (modelId) => { void run("selectVideoModel", { modelId }, modelId ? "Модель видео выбрана" : "Выбор модели видео снят"); },
   });
 
+  checkoutController = createCheckoutController({
+    startPayment: (plan: UiBillingPlan, method: UiPaymentMethod) =>
+      callRaw<UiCheckoutState>("billingStart", { planId: plan.id, planName: plan.name, method }),
+    pollState: () => callRaw<UiCheckoutState>("billingState"),
+    cancelPayment: () => callRaw("billingCancel"),
+    openLink: () => callRaw("billingOpenLink"),
+    onPaidSuccess: async () => {
+      showWorkspaceView();
+      await run("refreshModels");
+      await refreshLimitsNow(false);
+      showToast("Подписка активирована");
+    },
+  });
+
+  const elements = getElements();
+  elements.openPlansBtn.addEventListener("click", () => { void openPlansView(); });
+  elements.limitsUpgradeBtn.addEventListener("click", () => { void openPlansView(); });
+  elements.plansBackBtn.addEventListener("click", showWorkspaceView);
+  elements.limitsRefreshBtn.addEventListener("click", () => { void refreshLimitsNow(true); });
+
   document.querySelector("#refresh")!.addEventListener("click", () => { void run("refreshModels", {}, "Модели обновлены"); });
-  getElements().strictModel.addEventListener("change", (event) => {
+  elements.strictModel.addEventListener("change", (event) => {
     const enabled = (event.target as HTMLInputElement).checked;
     void run("setStrictMode", { enabled }, enabled ? "Строгий режим включён" : "Строгий режим выключен");
   });
-  const conciseResponses = getElements().conciseResponses;
+  const conciseResponses = elements.conciseResponses;
   conciseResponses.addEventListener("change", async () => {
     const previous = stateCache?.conciseResponses !== false;
     const enabled = conciseResponses.checked;
@@ -227,18 +358,23 @@ function init() {
       }
     });
   });
-  getElements().pingModel.addEventListener("click", checkModelPing);
+  elements.pingModel.addEventListener("click", checkModelPing);
   void run("getState").then(state => {
     conciseResponses.disabled = !state;
     return run("refreshModels");
-  }).then(state => { if (state) conciseResponses.disabled = false; });
+  }).then(state => {
+    if (state) conciseResponses.disabled = false;
+    return refreshLimitsNow(false);
+  });
   setInterval(() => {
-    if (!document.hidden && !conciseResponses.disabled && !document.activeElement?.closest(".model-picker") && !document.querySelector('[data-busy="true"]')) void run("getState");
+    if (!document.hidden && !conciseResponses.disabled && !document.activeElement?.closest(".model-picker") && !document.querySelector('[data-busy="true"]')) {
+      void run("getState");
+    }
   }, 5_000);
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
 } else {
   init();
 }

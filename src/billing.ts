@@ -1,0 +1,207 @@
+import { openExternalUrl } from "./open-url.js";
+import type { RouterClient } from "./router-client.js";
+import type {
+  BillingPaymentMethod,
+  PluginBillingCheckoutView,
+  PluginBillingOverview,
+  PluginLimitsSnapshot,
+} from "./types.js";
+
+function idleCheckout(): PluginBillingCheckoutView {
+  return {
+    active: false,
+    step: "idle",
+    planId: "",
+    planName: "",
+    method: "sbp",
+    amount: 0,
+    orderId: "",
+    paymentUrl: null,
+    qrCodeDataUrl: null,
+    error: "",
+    expiresAt: null,
+  };
+}
+
+export class PluginBillingService {
+  private flow = 0;
+  private checkout: PluginBillingCheckoutView = idleCheckout();
+  private pollTimer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(
+    private readonly client: RouterClient,
+    private readonly onPaid: (limits: PluginLimitsSnapshot | null | undefined) => Promise<void>,
+  ) {}
+
+  getPlansOverview(): Promise<PluginBillingOverview> {
+    return this.client.getBillingPlans();
+  }
+
+  checkoutSnapshot(): PluginBillingCheckoutView {
+    return { ...this.checkout };
+  }
+
+  cancelCheckout(): PluginBillingCheckoutView {
+    ++this.flow;
+    this.stopPolling();
+    this.checkout = idleCheckout();
+    return this.checkoutSnapshot();
+  }
+
+  openPaymentUrl(): { ok: boolean; error?: string } {
+    const url = this.checkout.paymentUrl;
+    if (!url) return { ok: false, error: "Ссылка оплаты недоступна" };
+    openExternalUrl(url);
+    return { ok: true };
+  }
+
+  async startCheckout(
+    planId: string,
+    planName: string,
+    method: BillingPaymentMethod,
+  ): Promise<PluginBillingCheckoutView> {
+    const flow = ++this.flow;
+    this.stopPolling();
+    this.checkout = {
+      active: true,
+      step: "loading",
+      planId,
+      planName,
+      method,
+      amount: 0,
+      orderId: "",
+      paymentUrl: null,
+      qrCodeDataUrl: null,
+      error: "",
+      expiresAt: null,
+    };
+
+    try {
+      const created = await this.client.createBillingCheckout(planId, method);
+      if (flow !== this.flow) return this.checkoutSnapshot();
+
+      if (created.status === "success") {
+        this.checkout = {
+          ...this.checkout,
+          step: "paid",
+          orderId: created.orderId,
+          amount: created.amount,
+          planName: created.planName || planName,
+          expiresAt: created.expiresAt ?? null,
+        };
+        await this.onPaid(created.limits);
+        return this.checkoutSnapshot();
+      }
+
+      this.checkout = {
+        ...this.checkout,
+        orderId: created.orderId,
+        amount: created.amount,
+        paymentUrl: created.paymentUrl ?? null,
+        planName: created.planName || planName,
+      };
+
+      void this.loadRequisitesAndPoll(created.orderId, flow);
+      return this.checkoutSnapshot();
+    } catch (error) {
+      if (flow !== this.flow) return this.checkoutSnapshot();
+      this.checkout = {
+        ...this.checkout,
+        step: "error",
+        error: error instanceof Error ? error.message : "Не удалось создать оплату",
+      };
+      return this.checkoutSnapshot();
+    }
+  }
+
+  private async loadRequisitesAndPoll(orderId: string, flow: number): Promise<void> {
+    try {
+      const req = await this.client.getBillingRequisites(orderId);
+      if (flow !== this.flow) return;
+      if (req.status === "paid") {
+        await this.handlePaidOrder(orderId, flow);
+        return;
+      }
+      this.checkout = {
+        ...this.checkout,
+        step: "pending",
+        paymentUrl: req.payment_url ?? this.checkout.paymentUrl,
+        qrCodeDataUrl: req.qr_code_data_url ?? null,
+      };
+    } catch (error) {
+      if (flow !== this.flow) return;
+      if (this.checkout.paymentUrl) {
+        this.checkout = {
+          ...this.checkout,
+          step: "pending",
+        };
+      } else {
+        this.checkout = {
+          ...this.checkout,
+          step: "error",
+          error: error instanceof Error ? error.message : "Не удалось получить реквизиты",
+        };
+        return;
+      }
+    }
+
+    this.pollTimer = setInterval(() => {
+      void this.pollOrderStatus(orderId, flow);
+    }, 3000);
+    this.pollTimer.unref?.();
+  }
+
+  private async pollOrderStatus(orderId: string, flow: number): Promise<void> {
+    if (flow !== this.flow) {
+      this.stopPolling();
+      return;
+    }
+    try {
+      const result = await this.client.checkBillingStatus(orderId);
+      if (flow !== this.flow) return;
+      if (result.status === "success") {
+        await this.handlePaidOrder(orderId, flow, result.expiresAt ?? null, result.limits);
+      } else if (result.status === "failed" || result.status === "expired" || result.status === "cancelled") {
+        this.stopPolling();
+        this.checkout = {
+          ...this.checkout,
+          step: "failed",
+          error: "Оплата не прошла или истекло время ожидания.",
+        };
+      }
+    } catch {}
+  }
+
+  private async handlePaidOrder(
+    orderId: string,
+    flow: number,
+    expiresAt: string | null = null,
+    limits?: PluginLimitsSnapshot | null,
+  ): Promise<void> {
+    this.stopPolling();
+    let finalExpiresAt = expiresAt;
+    let finalLimits = limits;
+    if (finalLimits === undefined) {
+      try {
+        const status = await this.client.checkBillingStatus(orderId);
+        if (flow !== this.flow) return;
+        finalExpiresAt = status.expiresAt ?? finalExpiresAt;
+        finalLimits = status.limits ?? null;
+      } catch {}
+    }
+    if (flow !== this.flow) return;
+    this.checkout = {
+      ...this.checkout,
+      step: "paid",
+      expiresAt: finalExpiresAt,
+    };
+    await this.onPaid(finalLimits);
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = undefined;
+    }
+  }
+}

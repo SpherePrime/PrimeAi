@@ -26,6 +26,8 @@ function parseEvent(name: string, data: string): RouterEvent {
     }
   } else if (name === "route") {
     if (typeof event.providerName !== "string" || typeof event.modelId !== "string" || typeof event.substituted !== "boolean") throw new CompletionError("INVALID_RESPONSE", false);
+  } else if (name === "limits") {
+    if (!event.limits || typeof event.limits !== "object") throw new CompletionError("INVALID_RESPONSE", false);
   } else if (name === "error") {
     if (typeof event.code !== "string" || typeof event.retryable !== "boolean") throw new CompletionError("INVALID_RESPONSE", false);
   } else if (name !== "done") {
@@ -65,7 +67,6 @@ export async function* parseSse(body: ReadableStream<Uint8Array>, options: { sig
         if (line.startsWith("event:")) name = line.slice(6).trim();
         if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
       }
-      if (name === "limits") continue;
       if (name && data.length > 0) yield parseEvent(name, data.join("\n"));
     }
   }

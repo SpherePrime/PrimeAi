@@ -113,8 +113,23 @@ export const app = plugin({
         void getRuntime().ensureAstraProviders();
         return JSON.stringify(await getAccount().state());
       },
-      logout: async () => { await getAccount().logout(); return JSON.stringify(await getAccount().state()); },
+      logout: async () => {
+        await getAccount().logout();
+        getRuntime().clearAccountSessionState();
+        return JSON.stringify(await getAccount().state());
+      },
       getState: () => getRuntime().publicState(),
+      getLimits: () => getRuntime().refreshLimits(),
+      getBilling: () => getRuntime().billing.getPlansOverview(),
+      billingStart: (params) => {
+        const data = record(params);
+        const method = String(data.method ?? "sbp");
+        const normalizedMethod = method === "crypto" || method === "balance" ? method : "sbp";
+        return getRuntime().billing.startCheckout(String(data.planId ?? ""), String(data.planName ?? ""), normalizedMethod);
+      },
+      billingState: () => getRuntime().billing.checkoutSnapshot(),
+      billingCancel: () => getRuntime().billing.cancelCheckout(),
+      billingOpenLink: () => getRuntime().billing.openPaymentUrl(),
       refreshModels: () => getRuntime().refreshModels(),
       selectModel: (params) => getRuntime().selectModel(String(record(params).modelId ?? "")),
       selectImageModel: (params) => getRuntime().selectImageModel(String(record(params).modelId ?? "")),

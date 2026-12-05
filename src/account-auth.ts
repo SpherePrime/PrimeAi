@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
 
 import { loadAccount, saveAccount } from "./account-storage.js";
+import { openExternalUrl } from "./open-url.js";
 
 const site = "https://vpn.sphereprime.ru";
 
@@ -54,11 +54,13 @@ export class AccountAuth {
     const url = `${site}/auth/google?app_hash=${hash}`;
     this.waiting = true;
     this.error = "";
-    const command = process.platform === "win32" ? "rundll32.exe" : process.platform === "darwin" ? "open" : "xdg-open";
-    const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
-    const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
-    child.on("error", () => { if (flow === this.flow) { this.error = "Не удалось открыть браузер"; this.waiting = false; ++this.flow; } });
-    child.unref();
+    openExternalUrl(url, (message) => {
+      if (flow === this.flow) {
+        this.error = message;
+        this.waiting = false;
+        ++this.flow;
+      }
+    });
     void this.poll(hash, flow);
   }
 

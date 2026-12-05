@@ -16,10 +16,11 @@
       <div class="pv-brand"><svg class="pv-mark" viewBox="0 0 36 36" aria-hidden="true"><g transform="translate(8 2) skewX(-20)"><rect y="7" width="7" height="22" rx="2"/><rect x="11" width="7" height="32" rx="2"/><rect x="22" y="7" width="7" height="22" rx="2"/></g></svg><span class="pv-word"><b>Prime</b>AI</span></div>
       <div class="pv-top-actions">
         <span id="status" class="badge" role="status">Проверка…</span>
+        <button id="btn-open-plans" class="pv-plan-chip-btn" type="button" aria-label="Открыть тарифы PrimeAI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15.09 8.26 22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z"/></svg><span id="top-plan-label">Тарифы</span></button>
         <button id="refresh" class="ghost" type="button" aria-label="Обновить список моделей"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg><span>Обновить</span></button>
       </div>
     </header>
-    <section class="pv-view pv-workspace" aria-label="Модели и настройки PrimeAI">
+    <section id="view-workspace" class="pv-view pv-workspace" aria-label="Модели и настройки PrimeAI">
       <div class="pv-split">
         <aside class="pv-hero">
           <p class="pv-eyebrow pv-reveal" style="--d: 0ms"><i></i>Рабочее пространство</p>
@@ -59,6 +60,22 @@
         <div class="pv-summary-item"><span>Выбор модели</span><b id="routing-mode">Автоматический</b></div>
         <div class="pv-summary-item"><span>Стиль ответов</span><b id="response-mode">Кратко и по делу</b></div>
       </div>
+      <section id="limits-card" class="pv-card limits-card pv-reveal" style="--d: 440ms" aria-labelledby="limits-heading">
+        <div class="limits-head">
+          <div class="limits-title-group">
+            <h2 id="limits-heading">Лимиты использования</h2>
+            <span id="limits-plan-badge" class="limits-plan-pill">Free</span>
+          </div>
+          <div class="limits-head-actions">
+            <button id="limits-refresh" class="ghost" type="button" aria-label="Обновить лимиты"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg><span>Обновить</span></button>
+            <button id="limits-upgrade" class="pv-plan-chip-btn" type="button"><span>Подписка →</span></button>
+          </div>
+        </div>
+        <div id="limits-windows" class="limits-windows-grid">
+          <p class="limits-empty">Загрузка лимитов аккаунта…</p>
+        </div>
+        <div id="limits-footer" class="limits-foot"></div>
+      </section>
       <div class="generation-grid">
         <article id="image-section" class="pv-card model-card pv-reveal" style="--d: 460ms" hidden>
           <div class="card-kicker"><span>02 / Изображения</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></div>
@@ -116,8 +133,34 @@
       </section>
       <p id="error" class="error" role="alert"></p>
     </section>
+    <section id="view-plans" class="pv-view pv-view-plans" aria-label="Тарифы PrimeAI" hidden>
+      <div class="pv-nav">
+        <button id="plans-back" class="pv-back-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Назад</span></button>
+        <div class="pv-balance-pill"><span>Баланс:</span><b id="plans-balance">0 ₽</b></div>
+      </div>
+      <div class="pv-plans-head">
+        <h1 class="pv-h1">Подписка PrimeAI</h1>
+        <p class="pv-sub">Повышенные 5-часовые и недельные лимиты, доступ к закрытым моделям и моментальная активация после оплаты.</p>
+      </div>
+      <div id="plans-current" class="pv-sub-chip"></div>
+      <div id="plans-list" class="pv-plans"></div>
+    </section>
     <footer class="pv-footer"><span id="availability">Подключаемся к серверу…</span><span>PrimeAI / Astra</span></footer>
   </main>
+  <div id="checkout" class="pv-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" hidden>
+    <div class="pv-modal-scrim"></div>
+    <div class="pv-modal-card">
+      <div class="pv-modal-head">
+        <h2 id="checkout-title">Оплата подписки</h2>
+        <button id="checkout-close" class="pv-icon-close" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="pv-checkout-summary">
+        <span id="checkout-plan">—</span>
+        <b id="checkout-amount">0 ₽</b>
+      </div>
+      <div id="checkout-body"></div>
+    </div>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

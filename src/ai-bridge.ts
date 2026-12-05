@@ -4,13 +4,14 @@ import { CompletionError } from "./completion-error.js";
 import { messageContentWithImages } from "./message-content.js";
 import { ReasoningStreamParser, type ReasoningStreamPart } from "./reasoning-stream.js";
 import { withWebSearch } from "./web-search.js";
-import type { RouterCompletionRequest, RouterEvent } from "./types.js";
+import type { PluginLimitsSnapshot, RouterCompletionRequest, RouterEvent } from "./types.js";
 
 export interface AiBridgeDependencies {
   selectedModel(requestedModel: string): Promise<string>;
   strictModel(): Promise<boolean>;
   complete(request: RouterCompletionRequest, signal?: AbortSignal): AsyncIterable<RouterEvent>;
   onRoute(event: Extract<RouterEvent, { type: "route" }>): void;
+  onLimits?(limits: PluginLimitsSnapshot): void;
   signal?: AbortSignal;
   webSearchToolName?: string;
   conciseResponses?: boolean;
@@ -75,6 +76,10 @@ export async function* completeForAstra(
   };
   for await (const event of dependencies.complete(payload, dependencies.signal)) {
     if (event.type === "route") dependencies.onRoute(event);
+    if (event.type === "limits") {
+      dependencies.onLimits?.(event.limits);
+      continue;
+    }
     if (event.type === "text") {
       if (!reasoningParser) yield { text: event.delta };
       else for (const part of reasoningParser.push(event.delta)) yield reasoningChunk(part);
