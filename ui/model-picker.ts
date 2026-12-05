@@ -3,189 +3,262 @@ import { swapText } from "./motion";
 export interface ModelOption {
   id: string;
   name: string;
+  isAuto?: boolean;
+  subtitle?: string;
+  supportsVision?: boolean;
+  locked?: boolean;
+  planLabel?: string | null;
   badge?: string;
   badgeTone?: "cheap" | "normal" | "heavy";
+}
+
+function createSvgIcon(kind: "vision" | "lock" | "bolt" | "check"): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.9");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+
+  if (kind === "vision") {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z");
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("cx", "12");
+    circle.setAttribute("cy", "12");
+    circle.setAttribute("r", "2.75");
+    svg.append(path, circle);
+  } else if (kind === "lock") {
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "5");
+    rect.setAttribute("y", "11");
+    rect.setAttribute("width", "14");
+    rect.setAttribute("height", "10");
+    rect.setAttribute("rx", "2.5");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M8 11V7.5a4 4 0 0 1 8 0V11");
+    svg.append(rect, path);
+  } else if (kind === "bolt") {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M13 2 4 14h7l-1 8 9-12h-7l1-8Z");
+    svg.append(path);
+  } else {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M5 12.5 9.5 17 19 7");
+    svg.append(path);
+  }
+  return svg;
+}
+
+function createBadge(text: string, tone?: "cheap" | "normal" | "heavy"): HTMLSpanElement {
+  const el = document.createElement("span");
+  el.className = "model-badge";
+  if (tone === "cheap") el.classList.add("tone-cheap");
+  if (tone === "heavy") el.classList.add("tone-heavy");
+  el.textContent = text;
+  return el;
+}
+
+function createTag(kind: "vision" | "lock", label: string, iconOnly = false): HTMLSpanElement {
+  const el = document.createElement("span");
+  el.className = `model-tag ${kind === "vision" ? "is-vision" : "is-lock"}`;
+  if (iconOnly) {
+    el.classList.add("is-icon-only");
+    el.title = label;
+    el.setAttribute("aria-label", label);
+  }
+  el.append(createSvgIcon(kind));
+  if (!iconOnly) {
+    const text = document.createElement("span");
+    text.textContent = label;
+    el.append(text);
+  }
+  return el;
 }
 
 export interface ModelPickerOptions {
   allowEmpty?: boolean;
   emptyLabel?: string;
-  onSelect?: (modelId: string, modelName: string) => void;
-}
-
-function requiredElement<T extends Element>(root: HTMLElement, selector: string): T {
-  const element = root.querySelector<T>(selector);
-  if (!element) throw new Error(`Model picker element is missing: ${selector}`);
-  return element;
+  onSelect: (modelId: string, modelName: string) => void;
 }
 
 export class ModelPicker {
   private readonly trigger: HTMLButtonElement;
-  private readonly valueElement: HTMLElement;
-  private readonly badgeElement: HTMLElement | null;
+  private readonly value: HTMLElement;
+  private readonly triggerBadges: HTMLElement | null;
   private readonly menu: HTMLElement;
   private readonly search: HTMLInputElement;
-  private readonly optionsElement: HTMLElement;
-  private readonly allowEmpty: boolean;
-  private readonly emptyLabel: string;
+  private readonly list: HTMLElement;
+  private readonly empty: HTMLElement;
   private models: ModelOption[] = [];
   private selectedId = "";
+  private isOpen = false;
+  private busy = false;
 
-  constructor(
-    private readonly root: HTMLElement,
-    options: ModelPickerOptions = {},
-  ) {
-    this.allowEmpty = options.allowEmpty ?? false;
-    this.emptyLabel = options.emptyLabel ?? "Автоматически";
-    this.trigger = requiredElement(root, "[data-picker-trigger]");
-    this.valueElement = requiredElement(root, "[data-picker-value]");
-    this.badgeElement = root.querySelector<HTMLElement>("[data-picker-badge]");
-    this.menu = requiredElement(root, "[data-picker-menu]");
-    this.search = requiredElement(root, "[data-picker-search]");
-    this.optionsElement = requiredElement(root, "[data-picker-options]");
+  constructor(private readonly root: HTMLElement, private readonly options: ModelPickerOptions) {
+    this.trigger = root.querySelector<HTMLButtonElement>("[data-picker-trigger]")!;
+    this.value = root.querySelector<HTMLElement>("[data-picker-value]")!;
+    this.triggerBadges = root.querySelector<HTMLElement>("[data-picker-badges]");
+    this.menu = root.querySelector<HTMLElement>("[data-picker-menu]")!;
+    this.search = root.querySelector<HTMLInputElement>("[data-picker-search]")!;
+    this.list = root.querySelector<HTMLElement>("[data-picker-options]")!;
+    let emptyEl = root.querySelector<HTMLElement>("[data-picker-empty]");
+    if (!emptyEl) {
+      emptyEl = document.createElement("p");
+      emptyEl.className = "model-empty";
+      emptyEl.textContent = "Ничего не найдено";
+      emptyEl.hidden = true;
+      this.menu.append(emptyEl);
+    }
+    this.empty = emptyEl;
+    this.trigger.addEventListener("click", () => { if (this.isOpen) this.close(); else this.open(); });
+    this.search.addEventListener("input", () => { this.render(); });
+    this.search.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); this.close(); } });
+    document.addEventListener("pointerdown", (event) => { if (this.isOpen && !this.root.contains(event.target as Node)) this.close(); });
+    document.addEventListener("keydown", (event) => { if (this.isOpen && event.key === "Escape") this.close(); });
+  }
 
-    this.trigger.addEventListener("click", () => this.toggle());
-    this.search.addEventListener("input", () => this.renderOptions());
-    this.search.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") this.close();
-      if (event.key === "Enter") {
-        const firstOption = this.optionsElement.querySelector<HTMLButtonElement>("[data-model-id]");
-        firstOption?.click();
-      }
-    });
-    this.optionsElement.addEventListener("click", (event) => {
-      const option = (event.target as Element).closest<HTMLButtonElement>("[data-model-id]");
-      if (!option) return;
-      this.selectedId = option.dataset.modelId ?? "";
-      this.updateValue();
-      this.renderOptions();
-      this.close();
-      options.onSelect?.(this.selectedId, this.selectedName);
-    });
-    document.addEventListener("click", (event) => {
-      if (!this.root.contains(event.target as Node)) this.close();
-    });
+  setBusy(busy: boolean): void {
+    this.busy = busy;
+    this.syncTrigger();
   }
 
   setModels(models: ModelOption[], selectedId: string): void {
-    this.models = models;
-    this.selectedId = models.some((model) => model.id === selectedId) || (this.allowEmpty && selectedId === "")
-      ? selectedId
-      : this.allowEmpty
-        ? ""
-        : models[0]?.id ?? "";
-    this.updateValue();
-    this.renderOptions();
+    this.models = this.options.allowEmpty
+      ? [{ id: "", name: this.options.emptyLabel || "Автоматически", isAuto: true, subtitle: "Выбор оптимальной модели" }, ...models]
+      : models;
+    this.selectedId = selectedId;
+    this.syncTrigger();
+    this.render();
   }
 
-  get value(): string {
-    return this.selectedId;
-  }
-
-  get selectedName(): string {
-    if (this.selectedId === "" && this.allowEmpty) return this.emptyLabel;
-    return this.models.find((model) => model.id === this.selectedId)?.name ?? "";
-  }
-
-  private toggle(): void {
-    if (this.menu.hidden) this.open();
-    else this.close();
-  }
-
-  private open(): void {
-    if (this.models.length === 0) return;
+  open(): void {
+    if (this.trigger.disabled || this.isOpen) return;
+    this.isOpen = true;
+    this.root.classList.add("open");
     this.menu.hidden = false;
     this.trigger.setAttribute("aria-expanded", "true");
-    this.root.classList.add("open");
     this.search.value = "";
-    this.renderOptions();
-    window.setTimeout(() => this.search.focus(), 0);
+    this.render();
+    this.search.focus();
   }
 
-  private close(): void {
+  close(): void {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.root.classList.remove("open");
     this.menu.hidden = true;
     this.trigger.setAttribute("aria-expanded", "false");
-    this.root.classList.remove("open");
+    this.trigger.focus();
   }
 
-  private updateValue(): void {
-    const selected = this.models.find((model) => model.id === this.selectedId);
-    swapText(this.valueElement, this.selectedName || "Доступных моделей нет");
-    if (this.badgeElement) {
-      if (selected?.badge && !(this.selectedId === "" && this.allowEmpty)) {
-        this.badgeElement.hidden = false;
-        this.badgeElement.textContent = selected.badge;
-        this.badgeElement.className = `model-badge${selected.badgeTone ? ` tone-${selected.badgeTone}` : ""}`;
-      } else {
-        this.badgeElement.hidden = true;
-        this.badgeElement.textContent = "";
+  private syncTrigger(): void {
+    const selected = this.models.find((m) => m.id === this.selectedId);
+    const hasModels = this.models.length > 0;
+    swapText(this.value, hasModels ? (selected?.name ?? this.selectedId) : "Модели недоступны");
+    if (this.triggerBadges) {
+      this.triggerBadges.replaceChildren();
+      if (hasModels && selected) {
+        if (selected.supportsVision) {
+          this.triggerBadges.append(createTag("vision", "Поддерживает изображения", true));
+        }
+        if (selected.locked) {
+          this.triggerBadges.append(createTag("lock", selected.planLabel || "Подписка"));
+        }
+        if (selected.badge) {
+          this.triggerBadges.append(createBadge(selected.badge, selected.badgeTone));
+        }
       }
+      this.triggerBadges.hidden = this.triggerBadges.childElementCount === 0;
     }
-    this.trigger.disabled = this.models.length === 0;
+    this.trigger.disabled = this.busy || !hasModels;
   }
 
-  private renderOptions(): void {
-    const query = this.search.value.trim().toLocaleLowerCase("ru");
-    const visibleModels = query
-      ? this.models.filter((model) => model.name.toLocaleLowerCase("ru").includes(query))
+  private render(): void {
+    const query = this.search.value.trim().toLowerCase();
+    const visible = query
+      ? this.models.filter((m) =>
+        m.name.toLowerCase().includes(query)
+        || m.id.toLowerCase().includes(query)
+        || (m.planLabel ?? "").toLowerCase().includes(query))
       : this.models;
-    const options = visibleModels.map((model) => {
-      const option = document.createElement("button");
-      option.type = "button";
-      option.className = "model-option";
-      option.dataset.modelId = model.id;
-      option.setAttribute("role", "option");
-      option.setAttribute("aria-selected", String(model.id === this.selectedId));
 
-      const name = document.createElement("span");
-      name.textContent = model.name;
-      option.append(name);
+    this.list.replaceChildren();
+    visible.forEach((model, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "model-option";
+      if (model.isAuto) btn.classList.add("is-auto");
+      if (model.locked) btn.classList.add("is-locked");
+      btn.setAttribute("role", "option");
+      const active = model.id === this.selectedId;
+      btn.setAttribute("aria-selected", String(active));
 
-      if (model.badge || model.id === this.selectedId) {
-        const right = document.createElement("span");
-        right.className = "model-option-right";
-        if (model.badge) {
-          const badge = document.createElement("span");
-          badge.className = `model-badge${model.badgeTone ? ` tone-${model.badgeTone}` : ""}`;
-          badge.textContent = model.badge;
-          right.append(badge);
-        }
-        if (model.id === this.selectedId) {
-          const check = document.createElement("span");
-          check.className = "model-check";
-          check.textContent = "✓";
-          right.append(check);
-        }
-        option.append(right);
+      const left = document.createElement("span");
+      left.className = "model-option-main";
+
+      const titleRow = document.createElement("span");
+      titleRow.className = "model-option-title-row";
+      if (model.isAuto) {
+        const icon = document.createElement("span");
+        icon.className = "model-auto-icon";
+        icon.append(createSvgIcon("bolt"));
+        titleRow.append(icon);
       }
-      return option;
-    });
-    if (this.allowEmpty) {
-      const auto = document.createElement("button");
-      auto.type = "button";
-      auto.className = "model-option";
-      auto.dataset.modelId = "";
-      auto.setAttribute("role", "option");
-      auto.setAttribute("aria-selected", String(this.selectedId === ""));
+      const title = document.createElement("span");
+      title.className = "model-option-name";
+      title.textContent = model.name;
+      titleRow.append(title);
+      left.append(titleRow);
 
-      const name = document.createElement("span");
-      name.textContent = this.emptyLabel;
-      auto.append(name);
-      if (this.selectedId === "") {
+      if (model.subtitle || model.supportsVision || model.locked) {
+        const metaRow = document.createElement("span");
+        metaRow.className = "model-option-tags";
+        if (model.subtitle) {
+          const sub = document.createElement("span");
+          sub.className = "model-option-sub";
+          sub.textContent = model.subtitle;
+          metaRow.append(sub);
+        }
+        if (model.supportsVision) {
+          metaRow.append(createTag("vision", "Зрение"));
+        }
+        if (model.locked) {
+          metaRow.append(createTag("lock", model.planLabel ? `Тариф ${model.planLabel}` : "По подписке"));
+        }
+        left.append(metaRow);
+      }
+
+      const right = document.createElement("span");
+      right.className = "model-option-right";
+      if (model.badge) {
+        right.append(createBadge(model.badge, model.badgeTone));
+      }
+      if (active) {
         const check = document.createElement("span");
         check.className = "model-check";
-        check.textContent = "✓";
-        auto.append(check);
+        check.append(createSvgIcon("check"));
+        right.append(check);
       }
-      options.unshift(auto);
-    }
-    if (options.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "model-empty";
-      empty.textContent = "Ничего не найдено";
-      this.optionsElement.replaceChildren(empty);
-      return;
-    }
-    this.optionsElement.replaceChildren(...options);
+
+      btn.append(left, right);
+      btn.addEventListener("click", () => {
+        this.selectedId = model.id;
+        this.syncTrigger();
+        this.close();
+        this.options.onSelect(model.id, model.name);
+      });
+      this.list.append(btn);
+
+      if (model.isAuto && index < visible.length - 1) {
+        const divider = document.createElement("div");
+        divider.className = "model-menu-divider";
+        this.list.append(divider);
+      }
+    });
+
+    this.empty.hidden = visible.length > 0;
   }
 }

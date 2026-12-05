@@ -42,7 +42,7 @@
         <button class="model-trigger" type="button" data-picker-trigger aria-haspopup="listbox" aria-expanded="false" aria-labelledby="chat-label chat-value">
           <span class="model-trigger-main">
             <span id="chat-value" class="model-value" data-picker-value>Загрузка моделей…</span>
-            <span class="model-badge" data-picker-badge hidden></span>
+            <span class="model-trigger-badges" data-picker-badges hidden></span>
           </span>
           <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4.5 4.5-4.5"/></svg>
         </button>
@@ -88,7 +88,7 @@
         <button class="model-trigger" type="button" data-picker-trigger aria-haspopup="listbox" aria-expanded="false" aria-labelledby="image-label image-value">
           <span class="model-trigger-main">
             <span id="image-value" class="model-value" data-picker-value>Загрузка моделей…</span>
-            <span class="model-badge" data-picker-badge hidden></span>
+            <span class="model-trigger-badges" data-picker-badges hidden></span>
           </span>
           <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4.5 4.5-4.5"/></svg>
         </button>
@@ -106,7 +106,10 @@
           <label id="video-label">Модель для видео</label>
       <div id="video-picker" class="model-picker">
         <button class="model-trigger" type="button" data-picker-trigger aria-haspopup="listbox" aria-expanded="false" aria-labelledby="video-label video-value">
-          <span id="video-value" class="model-value" data-picker-value>Загрузка моделей…</span>
+          <span class="model-trigger-main">
+            <span id="video-value" class="model-value" data-picker-value>Загрузка моделей…</span>
+            <span class="model-trigger-badges" data-picker-badges hidden></span>
+          </span>
           <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4.5 4.5-4.5"/></svg>
         </button>
         <div class="model-menu" data-picker-menu hidden>

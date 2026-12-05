@@ -117,13 +117,10 @@ function showToast(message: string, bad = false) {
 }
 
 function toModelOption(model: PublicModel, mode: "text" | "image" | "video", automaticModelId: string): ModelOption {
-  const tags: string[] = [];
-  if (model.supportsVision) tags.push("Зрение");
-  if (model.locked) tags.push(model.planLabel ? `🔒 ${model.planLabel}` : "🔒 Подписка");
-
+  const isAuto = model.id === automaticModelId;
   let badge: string | undefined;
   let badgeTone: ModelOption["badgeTone"];
-  if (model.id !== automaticModelId) {
+  if (!isAuto) {
     if (mode === "image") {
       const tokens = typeof model.imageGenerationTokens === "number" && model.imageGenerationTokens >= 0 ? model.imageGenerationTokens : 0;
       badge = tokens > 0 ? `${formatTokenAmount(tokens)} кред.` : "0 кред.";
@@ -136,7 +133,12 @@ function toModelOption(model: PublicModel, mode: "text" | "image" | "video", aut
   }
   return {
     id: model.id,
-    name: tags.length > 0 ? `${model.name} · ${tags.join(" · ")}` : model.name,
+    name: isAuto ? "Автоматически" : model.name,
+    isAuto,
+    subtitle: isAuto ? "Наилучшая доступная модель" : undefined,
+    supportsVision: model.supportsVision === true,
+    locked: model.locked === true,
+    planLabel: model.planLabel ?? null,
     badge,
     badgeTone,
   };
