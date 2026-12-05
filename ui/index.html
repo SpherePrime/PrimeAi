@@ -146,21 +146,21 @@
       <div id="plans-list" class="pv-plans"></div>
     </section>
     <footer class="pv-footer"><span id="availability">Подключаемся к серверу…</span><span>PrimeAI / Astra</span></footer>
-  </main>
-  <div id="checkout" class="pv-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" hidden>
-    <div class="pv-modal-scrim"></div>
-    <div class="pv-modal-card">
-      <div class="pv-modal-head">
-        <h2 id="checkout-title">Оплата подписки</h2>
-        <button id="checkout-close" class="pv-icon-close" type="button" aria-label="Закрыть">✕</button>
+    <div id="checkout" class="pv-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" hidden>
+      <div class="pv-modal-scrim"></div>
+      <div class="pv-modal-card">
+        <div class="pv-modal-head">
+          <h2 id="checkout-title">Оплата подписки</h2>
+          <button id="checkout-close" class="pv-icon-close" type="button" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="pv-checkout-summary">
+          <span id="checkout-plan">—</span>
+          <b id="checkout-amount">0 ₽</b>
+        </div>
+        <div id="checkout-body"></div>
       </div>
-      <div class="pv-checkout-summary">
-        <span id="checkout-plan">—</span>
-        <b id="checkout-amount">0 ₽</b>
-      </div>
-      <div id="checkout-body"></div>
     </div>
-  </div>
+  </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

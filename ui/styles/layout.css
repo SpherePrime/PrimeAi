@@ -32,7 +32,7 @@ body {
   isolation: isolate;
 }
 
-.pv > :not(.pv-backdrop) {
+.pv > :not(.pv-backdrop):not(.pv-modal) {
   position: relative;
   z-index: 1;
 }

@@ -27,7 +27,11 @@ export function mountAccount(): void {
       if (justSignedIn) void window.astra?.callBackend("refreshModels", {}).catch(() => {});
       button.textContent = signedIn ? "Выйти" : auth.waiting ? "Отменить вход" : "Войти через Google";
       status.textContent = auth.error || (signedIn ? auth.email : auth.waiting ? "Завершите вход в браузере…" : "Для работы плагина необходим вход");
-      for (const element of Array.from(document.body.children)) {
+      if (!signedIn) {
+    const checkout = document.getElementById("checkout");
+    if (checkout) checkout.hidden = true;
+  }
+  for (const element of Array.from(document.body.children)) {
         if (!(element instanceof HTMLElement) || element === panel || ["SCRIPT", "STYLE"].includes(element.tagName)) continue;
         if (element.classList.contains("pv-modal")) {
           if (!signedIn) element.hidden = true;
