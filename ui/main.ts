@@ -2,8 +2,8 @@ import { mountAccount } from "./account";
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountAccount); else mountAccount();
 
 import { createCheckoutController, type UiCheckoutState, type UiPaymentMethod } from "./checkout-view";
-import { renderLimitsCard, type UiLimitsSnapshot } from "./limits-view";
-import { ModelPicker } from "./model-picker";
+import { formatTokenAmount, renderLimitsCard, type UiLimitsSnapshot } from "./limits-view";
+import { ModelPicker, type ModelOption } from "./model-picker";
 import { swapText } from "./motion";
 import { renderPlansView, type UiBillingOverview, type UiBillingPlan } from "./plans-view";
 import { watchTheme } from "./theme";
@@ -20,6 +20,8 @@ interface PublicModel {
   supportsVision?: boolean;
   locked?: boolean;
   planLabel?: string | null;
+  tokenMultiplier?: number;
+  imageGenerationTokens?: number;
 }
 
 interface PingResult {
@@ -64,7 +66,6 @@ function getElements() {
     ping: document.querySelector<HTMLElement>("#ping")!,
     error: document.querySelector<HTMLElement>("#error")!,
     toast: document.querySelector<HTMLElement>("#toast")!,
-    strictModel: document.querySelector<HTMLInputElement>("#strict-model")!,
     conciseResponses: document.querySelector<HTMLInputElement>("#concise-responses")!,
     pingModel: document.querySelector<HTMLButtonElement>("#ping-model")!,
     workspaceView: document.querySelector<HTMLElement>("#view-workspace")!,
@@ -115,13 +116,29 @@ function showToast(message: string, bad = false) {
   toastTimer = window.setTimeout(() => { toast.className = "toast"; }, 3000);
 }
 
-function toModelOption(model: PublicModel): { id: string; name: string } {
+function toModelOption(model: PublicModel, mode: "text" | "image" | "video", automaticModelId: string): ModelOption {
   const tags: string[] = [];
   if (model.supportsVision) tags.push("Зрение");
   if (model.locked) tags.push(model.planLabel ? `🔒 ${model.planLabel}` : "🔒 Подписка");
+
+  let badge: string | undefined;
+  let badgeTone: ModelOption["badgeTone"];
+  if (model.id !== automaticModelId) {
+    if (mode === "image") {
+      const tokens = typeof model.imageGenerationTokens === "number" && model.imageGenerationTokens >= 0 ? model.imageGenerationTokens : 0;
+      badge = tokens > 0 ? `${formatTokenAmount(tokens)} ток` : "0 ток";
+      badgeTone = tokens > 0 ? "normal" : "cheap";
+    } else if (mode === "text") {
+      const mult = typeof model.tokenMultiplier === "number" && model.tokenMultiplier > 0 ? model.tokenMultiplier : 1;
+      badge = `×${mult}`;
+      badgeTone = mult < 1 ? "cheap" : mult > 1 ? "heavy" : "normal";
+    }
+  }
   return {
     id: model.id,
     name: tags.length > 0 ? `${model.name} · ${tags.join(" · ")}` : model.name,
+    badge,
+    badgeTone,
   };
 }
 
@@ -160,7 +177,6 @@ function render(state: UiState): void {
     availability,
     route,
     error,
-    strictModel,
     conciseResponses,
     ping,
     pingModel,
@@ -177,12 +193,11 @@ function render(state: UiState): void {
     status.className = state.connected ? "badge ok" : "badge";
   }
   document.body.dataset.pvOnline = String(state.connected);
-  chatPicker.setModels(state.models.map(toModelOption), state.selectedModelId);
-  imagePicker.setModels(state.imageModels.map(toModelOption), state.imageModelId);
-  videoPicker.setModels(state.videoModels.map(toModelOption), state.videoModelId);
+  chatPicker.setModels(state.models.map((m) => toModelOption(m, "text", state.automaticModelId)), state.selectedModelId);
+  imagePicker.setModels(state.imageModels.map((m) => toModelOption(m, "image", state.automaticModelId)), state.imageModelId);
+  videoPicker.setModels(state.videoModels.map((m) => toModelOption(m, "video", state.automaticModelId)), state.videoModelId);
   document.getElementById("image-section")!.hidden = state.imageModels.length === 0;
   document.getElementById("video-section")!.hidden = state.videoModels.length === 0;
-  strictModel.checked = state.strictModel;
   conciseResponses.checked = state.conciseResponses !== false;
   availability.textContent =
     state.models.length || state.imageModels.length || state.videoModels.length
@@ -337,10 +352,6 @@ function init() {
   elements.limitsRefreshBtn.addEventListener("click", () => { void refreshLimitsNow(true); });
 
   document.querySelector("#refresh")!.addEventListener("click", () => { void run("refreshModels", {}, "Модели обновлены"); });
-  elements.strictModel.addEventListener("change", (event) => {
-    const enabled = (event.target as HTMLInputElement).checked;
-    void run("setStrictMode", { enabled }, enabled ? "Строгий режим включён" : "Строгий режим выключен");
-  });
   const conciseResponses = elements.conciseResponses;
   conciseResponses.addEventListener("change", async () => {
     const previous = stateCache?.conciseResponses !== false;

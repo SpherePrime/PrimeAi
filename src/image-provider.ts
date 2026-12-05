@@ -43,14 +43,24 @@ export function aspectRatioToSize(aspectRatio: string): string | undefined {
   return aspectRatioSizes[aspectRatio.trim()];
 }
 
+function formatImageTokenTag(tokens: number | undefined): string {
+  if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens <= 0) return "";
+  if (tokens >= 1_000_000) return `${Number((tokens / 1_000_000).toFixed(1))}M ток`;
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K ток`;
+  return `${Math.trunc(tokens)} ток`;
+}
+
 export function toImageModelList(models: PublicModel[], selectedImageModelId: string): ImageModelList {
   const imageModels = models
     .filter((model) => model.kind === "image")
-    .map((model) => ({
-      id: model.id,
-      name: model.name,
-      acceptsInputImages: false,
-    }));
+    .map((model) => {
+      const tag = formatImageTokenTag(model.imageGenerationTokens);
+      return {
+        id: model.id,
+        name: tag ? `${model.name} (${tag})` : model.name,
+        acceptsInputImages: false,
+      };
+    });
   const trimmedSelected = selectedImageModelId.trim();
   const defaultModel = imageModels.some((model) => model.id === trimmedSelected)
     ? trimmedSelected

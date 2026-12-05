@@ -40,8 +40,8 @@ export interface RuntimePublicState {
   strictModel: boolean;
   conciseResponses: boolean;
   automaticModelId: string;
-  models: Array<Pick<PublicModel, "id" | "name" | "supportsVision" | "locked" | "planLabel">>;
-  imageModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel">>;
+  models: Array<Pick<PublicModel, "id" | "name" | "supportsVision" | "locked" | "planLabel" | "tokenMultiplier">>;
+  imageModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel" | "imageGenerationTokens">>;
   videoModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel">>;
   limits: PluginLimitsSnapshot | null;
   openPlansRequested?: boolean;
@@ -163,7 +163,7 @@ export class PrimeAiRuntime {
           if (requested && requested !== automaticModelId) return requested;
           return state.selectedModelId || automaticModelId;
         },
-        strictModel: async () => state.strictModel,
+        strictModel: async () => true,
         conciseResponses: state.conciseResponses,
         complete: (payload, innerSignal) => this.client.complete(payload, innerSignal),
         onRoute: (route) => { this.lastRoute = route; },
@@ -200,13 +200,17 @@ export class PrimeAiRuntime {
     if (this.models.length === 0) await this.refreshModels().catch(() => undefined);
     const state = await this.state.load();
     const textModels = this.models.filter((model) => model.kind === undefined || model.kind === "text");
-    const models: AiModelInfo[] = textModels.map((model) => ({
-      id: model.id,
-      name: model.name,
-      hints: {
-        acceptsImages: model.supportsVision === true,
-      },
-    }));
+    const models: AiModelInfo[] = textModels.map((model) => {
+      const hasCustomMult = typeof model.tokenMultiplier === "number" && Number.isFinite(model.tokenMultiplier) && model.tokenMultiplier > 0 && model.tokenMultiplier !== 1;
+      const displayName = hasCustomMult ? `${model.name} (×${model.tokenMultiplier})` : model.name;
+      return {
+        id: model.id,
+        name: displayName,
+        hints: {
+          acceptsImages: model.supportsVision === true,
+        },
+      };
+    });
     if (models.length === 0) {
       models.push({
         id: automaticModelId,
@@ -472,11 +476,28 @@ export class PrimeAiRuntime {
       selectedModelId: selected.selectedModelId,
       imageModelId: selected.imageModelId,
       videoModelId: selected.videoModelId,
-      strictModel: selected.strictModel,
+      strictModel: true,
       conciseResponses: selected.conciseResponses,
       automaticModelId,
-      models: this.models.filter((model) => model.kind === undefined || model.kind === "text").map(({ id, name, supportsVision, locked, planLabel }) => ({ id, name, supportsVision: supportsVision === true, locked: locked === true, planLabel: planLabel ?? null })),
-      imageModels: this.models.filter((model) => model.kind === "image").map(({ id, name, locked, planLabel }) => ({ id, name, locked: locked === true, planLabel: planLabel ?? null })),
+      models: this.models
+        .filter((model) => model.kind === undefined || model.kind === "text")
+        .map(({ id, name, supportsVision, locked, planLabel, tokenMultiplier }) => ({
+          id,
+          name,
+          supportsVision: supportsVision === true,
+          locked: locked === true,
+          planLabel: planLabel ?? null,
+          tokenMultiplier: typeof tokenMultiplier === "number" && tokenMultiplier > 0 ? tokenMultiplier : 1,
+        })),
+      imageModels: this.models
+        .filter((model) => model.kind === "image")
+        .map(({ id, name, locked, planLabel, imageGenerationTokens }) => ({
+          id,
+          name,
+          locked: locked === true,
+          planLabel: planLabel ?? null,
+          imageGenerationTokens: typeof imageGenerationTokens === "number" && imageGenerationTokens >= 0 ? imageGenerationTokens : 0,
+        })),
       videoModels: this.models.filter((model) => model.kind === "video").map(({ id, name, locked, planLabel }) => ({ id, name, locked: locked === true, planLabel: planLabel ?? null })),
       limits: this.limits,
       openPlansRequested,

@@ -3,6 +3,8 @@ import { swapText } from "./motion";
 export interface ModelOption {
   id: string;
   name: string;
+  badge?: string;
+  badgeTone?: "cheap" | "normal" | "heavy";
 }
 
 export interface ModelPickerOptions {
@@ -20,6 +22,7 @@ function requiredElement<T extends Element>(root: HTMLElement, selector: string)
 export class ModelPicker {
   private readonly trigger: HTMLButtonElement;
   private readonly valueElement: HTMLElement;
+  private readonly badgeElement: HTMLElement | null;
   private readonly menu: HTMLElement;
   private readonly search: HTMLInputElement;
   private readonly optionsElement: HTMLElement;
@@ -36,6 +39,7 @@ export class ModelPicker {
     this.emptyLabel = options.emptyLabel ?? "Автоматически";
     this.trigger = requiredElement(root, "[data-picker-trigger]");
     this.valueElement = requiredElement(root, "[data-picker-value]");
+    this.badgeElement = root.querySelector<HTMLElement>("[data-picker-badge]");
     this.menu = requiredElement(root, "[data-picker-menu]");
     this.search = requiredElement(root, "[data-picker-search]");
     this.optionsElement = requiredElement(root, "[data-picker-options]");
@@ -105,7 +109,18 @@ export class ModelPicker {
   }
 
   private updateValue(): void {
+    const selected = this.models.find((model) => model.id === this.selectedId);
     swapText(this.valueElement, this.selectedName || "Доступных моделей нет");
+    if (this.badgeElement) {
+      if (selected?.badge && !(this.selectedId === "" && this.allowEmpty)) {
+        this.badgeElement.hidden = false;
+        this.badgeElement.textContent = selected.badge;
+        this.badgeElement.className = `model-badge${selected.badgeTone ? ` tone-${selected.badgeTone}` : ""}`;
+      } else {
+        this.badgeElement.hidden = true;
+        this.badgeElement.textContent = "";
+      }
+    }
     this.trigger.disabled = this.models.length === 0;
   }
 
@@ -125,11 +140,23 @@ export class ModelPicker {
       const name = document.createElement("span");
       name.textContent = model.name;
       option.append(name);
-      if (model.id === this.selectedId) {
-        const check = document.createElement("span");
-        check.className = "model-check";
-        check.textContent = "✓";
-        option.append(check);
+
+      if (model.badge || model.id === this.selectedId) {
+        const right = document.createElement("span");
+        right.className = "model-option-right";
+        if (model.badge) {
+          const badge = document.createElement("span");
+          badge.className = `model-badge${model.badgeTone ? ` tone-${model.badgeTone}` : ""}`;
+          badge.textContent = model.badge;
+          right.append(badge);
+        }
+        if (model.id === this.selectedId) {
+          const check = document.createElement("span");
+          check.className = "model-check";
+          check.textContent = "✓";
+          right.append(check);
+        }
+        option.append(right);
       }
       return option;
     });

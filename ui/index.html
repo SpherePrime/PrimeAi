@@ -40,7 +40,10 @@
           <label id="chat-label">Модель для чата</label>
       <div id="chat-picker" class="model-picker">
         <button class="model-trigger" type="button" data-picker-trigger aria-haspopup="listbox" aria-expanded="false" aria-labelledby="chat-label chat-value">
-          <span id="chat-value" class="model-value" data-picker-value>Загрузка моделей…</span>
+          <span class="model-trigger-main">
+            <span id="chat-value" class="model-value" data-picker-value>Загрузка моделей…</span>
+            <span class="model-badge" data-picker-badge hidden></span>
+          </span>
           <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4.5 4.5-4.5"/></svg>
         </button>
         <div class="model-menu" data-picker-menu hidden>
@@ -83,7 +86,10 @@
           <label id="image-label">Модель для изображений</label>
       <div id="image-picker" class="model-picker">
         <button class="model-trigger" type="button" data-picker-trigger aria-haspopup="listbox" aria-expanded="false" aria-labelledby="image-label image-value">
-          <span id="image-value" class="model-value" data-picker-value>Загрузка моделей…</span>
+          <span class="model-trigger-main">
+            <span id="image-value" class="model-value" data-picker-value>Загрузка моделей…</span>
+            <span class="model-badge" data-picker-badge hidden></span>
+          </span>
           <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.5 4.5 4.5 4.5-4.5"/></svg>
         </button>
         <div class="model-menu" data-picker-menu hidden>
@@ -116,11 +122,6 @@
       <section class="pv-card settings-card pv-reveal" style="--d: 560ms" aria-labelledby="settings-heading">
         <div class="section-heading"><h2 id="settings-heading">Под ваш ритм</h2><span>Настройки</span></div>
         <div class="settings-grid">
-          <label class="toggle">
-            <input type="checkbox" id="strict-model" aria-label="Не заменять модель" aria-describedby="strict-model-hint" />
-            <span class="toggle-copy"><span class="toggle-label">Не заменять модель</span><span id="strict-model-hint" class="toggle-hint">Работать только с выбранной моделью. При недоступности показать ошибку.</span></span>
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-          </label>
           <label class="toggle">
             <input type="checkbox" id="concise-responses" aria-label="Краткие ответы" aria-describedby="concise-responses-hint" checked disabled />
             <span class="toggle-copy"><span class="toggle-label">Краткие ответы</span><span id="concise-responses-hint" class="toggle-hint">Включено — кратко и по делу. Выключено — подробнее по необходимости.</span></span>

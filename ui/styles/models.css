@@ -81,12 +81,55 @@
   box-shadow: 0 0 0 3px var(--pv-accent-soft);
 }
 
+.model-trigger-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .model-value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+
+.model-option-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.model-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--pv-line-strong);
+  background: var(--pv-surface-2);
+  color: var(--pv-muted);
+  font-family: var(--pv-mono);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.model-badge.tone-cheap {
+  color: var(--pv-ok);
+  border-color: rgba(46, 204, 113, 0.35);
+  background: rgba(46, 204, 113, 0.12);
+}
+
+.model-badge.tone-heavy {
+  color: var(--pv-accent);
+  border-color: var(--pv-accent-line);
+  background: var(--pv-accent-soft);
 }
 
 .chevron {

@@ -17,6 +17,8 @@ export interface PublicModel {
   planLabel?: string | null;
   allowedTariffIds?: string[];
   allowedTariffNames?: string[];
+  tokenMultiplier?: number;
+  imageGenerationTokens?: number;
 }
 
 export interface PluginLimitWindowSnapshot {
