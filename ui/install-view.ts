@@ -154,17 +154,42 @@ export function createInstallController(options: {
     if (state.step === "launched" || state.step === "done") {
       stopPoll();
       const box = document.createElement("div");
-      box.className = "pv-paid-box";
+      box.className = "pv-install-done";
 
       const check = createSuccessCheck();
 
       const h3 = document.createElement("h3");
-      h3.textContent = state.step === "launched" ? "Установщик запущен!" : `${appTitle} установлен!`;
+      h3.textContent = state.step === "launched" ? "Установщик открыт" : "Prime CLI готов к работе";
 
-      const p = document.createElement("p");
-      p.textContent = state.detail || (state.step === "launched"
-        ? "Следуйте шагам мастера установки в открывшемся окне."
-        : "Перезапустите терминал и введите prime.");
+      const hint = document.createElement("p");
+      hint.className = "pv-install-done-hint";
+      hint.textContent = state.step === "launched"
+        ? "Пройдите мастер установки в открывшемся окне — затем войдите в аккаунт."
+        : "Откройте новый терминал и введите команду ниже.";
+
+      const summary = document.createElement("div");
+      summary.className = "pv-install-summary";
+
+      const addRow = (label: string, value: string, kind: "mono" | "ok" | "text" = "text") => {
+        const row = document.createElement("div");
+        row.className = "pv-install-summary-row";
+        const span = document.createElement("span");
+        span.textContent = label;
+        const b = document.createElement("b");
+        b.textContent = value;
+        if (kind === "mono") b.className = "is-mono";
+        if (kind === "ok") b.className = "is-ok";
+        row.append(span, b);
+        summary.append(row);
+      };
+
+      if (state.step === "launched") {
+        addRow("Файл", state.assetName || "PrimeDesktop-Setup.exe", "mono");
+        addRow("Статус", "Запущен", "ok");
+      } else {
+        addRow("Команда запуска", "prime", "mono");
+        addRow("Статус", "Установлен", "ok");
+      }
 
       const doneBtn = document.createElement("button");
       doneBtn.type = "button";
@@ -172,7 +197,7 @@ export function createInstallController(options: {
       doneBtn.textContent = "Готово";
       doneBtn.addEventListener("click", close);
 
-      box.append(check, h3, p, doneBtn);
+      box.append(check, h3, hint, summary, doneBtn);
       bodyEl.append(box);
       return;
     }

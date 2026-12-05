@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -44,7 +44,7 @@ export interface AppInstallerOptions {
     command: string,
     args: string[],
     onLine: (line: string) => void,
-  ) => Promise<{ exitCode: number; output: string }>;
+  ) => Promise<{ exitCode: number; output: string; stderrOutput?: string }>;
 }
 
 const CLI_RELEASES_API = "https://api.github.com/repos/SpherePrime/CLI/releases/latest";
@@ -69,17 +69,41 @@ export function pickDesktopAsset(assets: GitHubReleaseAsset[], platform: NodeJS.
   return null;
 }
 
-export function cliInstallCommand(platform: NodeJS.Platform): {
+export function resolveUserTempDir(platform: NodeJS.Platform = process.platform): string {
+  const envTemp = process.env.TEMP || process.env.TMP;
+  if (envTemp && envTemp.trim().length > 0) return envTemp;
+  if (platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+    return join(localAppData, "Temp");
+  }
+  return tmpdir();
+}
+
+export function cliInstallCommand(
+  platform: NodeJS.Platform,
+  arch: string = process.arch,
+): {
   command: string;
   args: string[];
   displayCommand: string;
 } {
   if (platform === "win32") {
-    const ps = "irm https://raw.githubusercontent.com/SpherePrime/CLI/main/scripts/install.ps1 | iex";
+    const winArch = arch === "arm64" ? "ARM64" : "AMD64";
+    const displayPs = "irm https://raw.githubusercontent.com/SpherePrime/CLI/main/scripts/install.ps1 | iex";
+    const localTemp = resolveUserTempDir("win32").replace(/'/g, "''");
+    const ps = [
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+      "$ProgressPreference = 'SilentlyContinue'",
+      "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12",
+      `if (-not $env:PROCESSOR_ARCHITECTURE) { $env:PROCESSOR_ARCHITECTURE = '${winArch}' }`,
+      `if (-not $env:TEMP -or $env:TEMP -like '*\\Windows\\Temp*') { $env:TEMP = '${localTemp}' }`,
+      "if (-not $env:LOCALAPPDATA) { $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData') }",
+      displayPs,
+    ].join("; ");
     return {
       command: "powershell.exe",
       args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
-      displayCommand: ps,
+      displayCommand: displayPs,
     };
   }
   const sh = "curl -sSfL https://raw.githubusercontent.com/SpherePrime/CLI/main/scripts/install.sh | sh";
@@ -88,6 +112,24 @@ export function cliInstallCommand(platform: NodeJS.Platform): {
     args: ["-c", sh],
     displayCommand: sh,
   };
+}
+
+export function extractCliErrorMessage(output: string, exitCode: number): string {
+  const lines = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => (
+      line.length > 0
+      && !line.startsWith("+ ")
+      && !line.startsWith("At line:")
+      && !line.startsWith("строка:")
+      && !line.startsWith("знак:")
+    ));
+  const primeLine = lines.find((line) => line.toLowerCase().includes("prime:"));
+  if (primeLine) {
+    return primeLine.replace(/^.*?prime:\s*/i, "prime: ");
+  }
+  return lines[0] || `Команда завершилась с кодом ${exitCode}`;
 }
 
 async function defaultLaunchInstaller(filePath: string, platform: NodeJS.Platform): Promise<void> {
@@ -112,25 +154,45 @@ async function defaultRunCliInstaller(
   command: string,
   args: string[],
   onLine: (line: string) => void,
-): Promise<{ exitCode: number; output: string }> {
+): Promise<{ exitCode: number; output: string; stderrOutput: string }> {
+  const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+  const tempDir = resolveUserTempDir();
+  const winArch = process.arch === "arm64" ? "ARM64" : "AMD64";
+  const sysRoot = process.env.SystemRoot || process.env.WINDIR || "C:\\Windows";
+  const basePath = process.env.PATH || process.env.Path || "";
+  const winFallbackPath = `${sysRoot}\\System32\\WindowsPowerShell\\v1.0;${sysRoot}\\System32;${sysRoot}`;
+  const resolvedCommand = process.platform === "win32" && command === "powershell.exe"
+    ? join(sysRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    : command;
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    PROCESSOR_ARCHITECTURE: process.env.PROCESSOR_ARCHITECTURE || winArch,
+    TEMP: tempDir,
+    TMP: tempDir,
+    LOCALAPPDATA: localAppData,
+    PATH: process.platform === "win32" ? (basePath ? `${basePath};${winFallbackPath}` : winFallbackPath) : basePath,
+  };
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const child = spawn(resolvedCommand, args, {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
+      env: childEnv,
     });
     const chunks: string[] = [];
-    const handleData = (data: Buffer) => {
+    const errChunks: string[] = [];
+    const handleData = (target: string[]) => (data: Buffer) => {
       const text = data.toString("utf8");
       chunks.push(text);
+      target.push(text);
       const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       const last = lines[lines.length - 1];
       if (last) onLine(last);
     };
-    child.stdout?.on("data", handleData);
-    child.stderr?.on("data", handleData);
+    child.stdout?.on("data", handleData([]));
+    child.stderr?.on("data", handleData(errChunks));
     child.once("error", reject);
     child.once("close", (code) => {
-      resolve({ exitCode: code ?? 1, output: chunks.join("") });
+      resolve({ exitCode: code ?? 1, output: chunks.join(""), stderrOutput: errChunks.join("") });
     });
   });
 }
@@ -162,7 +224,7 @@ export class AppInstaller {
   constructor(options: AppInstallerOptions = {}) {
     this.platform = options.platform ?? process.platform;
     this.fetchFn = options.fetchFn ?? fetch;
-    this.downloadDir = options.downloadDir ?? join(tmpdir(), "primeai-setup");
+    this.downloadDir = options.downloadDir ?? join(resolveUserTempDir(this.platform), "primeai-setup");
     this.launchInstaller = options.launchInstaller ?? defaultLaunchInstaller;
     this.runCliInstaller = options.runCliInstaller ?? defaultRunCliInstaller;
   }
@@ -329,9 +391,8 @@ export class AppInstaller {
       });
 
       if (result.exitCode !== 0) {
-        const lines = result.output.trim().split(/\r?\n/).filter(Boolean);
-        const tail = lines[lines.length - 1] || `Команда завершилась с кодом ${result.exitCode}`;
-        throw new Error(tail);
+        const source = result.stderrOutput?.trim() ? result.stderrOutput : result.output;
+        throw new Error(extractCliErrorMessage(source, result.exitCode));
       }
 
       this.current = {

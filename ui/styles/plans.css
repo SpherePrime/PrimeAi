@@ -1295,3 +1295,73 @@
   border-color: var(--pv-text);
   background: rgba(255, 255, 255, 0.07);
 }
+
+.pv-install-done {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+  padding-top: 4px;
+}
+
+.pv-install-done .pv-check-mark {
+  margin: 2px auto 4px;
+}
+
+.pv-install-done h3 {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: var(--pv-text);
+}
+
+.pv-install-done-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--pv-muted);
+}
+
+.pv-install-summary {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pv-line);
+  background: var(--pv-surface-2);
+  text-align: left;
+}
+
+.pv-install-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.pv-install-summary-row span {
+  color: var(--pv-muted);
+  flex: none;
+}
+
+.pv-install-summary-row b {
+  color: var(--pv-text);
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.pv-install-summary-row b.is-mono {
+  font-family: var(--pv-mono);
+  font-size: 11px;
+}
+
+.pv-install-summary-row b.is-ok {
+  color: var(--pv-ok);
+}
