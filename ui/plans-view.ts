@@ -38,13 +38,32 @@ function formatWindowSpec(tokens: number, requests: number): string {
   return parts.join(" · ");
 }
 
+function createCheckSvg(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M2.5 6.2 5 8.7 9.5 3.5");
+  svg.append(path);
+  return svg;
+}
+
 function createSpecRow(label: string, value: string): HTMLLIElement {
   const li = document.createElement("li");
-  const labelEl = document.createElement("span");
-  labelEl.textContent = label;
-  const valueEl = document.createElement("strong");
+
+  const labelWrap = document.createElement("span");
+  labelWrap.className = "pv-plan-spec-label";
+  const check = document.createElement("span");
+  check.className = "pv-plan-spec-check";
+  check.append(createCheckSvg());
+  const labelText = document.createElement("span");
+  labelText.textContent = label;
+  labelWrap.append(check, labelText);
+
+  const valueEl = document.createElement("b");
   valueEl.textContent = value;
-  li.append(labelEl, valueEl);
+
+  li.append(labelWrap, valueEl);
   return li;
 }
 
@@ -61,10 +80,15 @@ export function renderPlansView(
   balanceEl.textContent = formatRub(overview.balance);
 
   currentSubEl.replaceChildren();
+  const subLeft = document.createElement("span");
+  subLeft.className = "pv-sub-chip-left";
+  const subDot = document.createElement("span");
+  subDot.className = overview.currentPlan.id !== "free" ? "pv-sub-chip-dot is-paid" : "pv-sub-chip-dot";
   const subLabel = document.createElement("span");
   const subTitle = document.createElement("b");
   subTitle.textContent = overview.currentPlan.name || "Free";
   subLabel.append("Текущий тариф: ", subTitle);
+  subLeft.append(subDot, subLabel);
 
   const subExpiry = document.createElement("span");
   if (overview.currentPlan.expiresAt) {
@@ -75,7 +99,7 @@ export function renderPlansView(
   } else {
     subExpiry.textContent = overview.currentPlan.id === "free" ? "Базовый бесплатный доступ" : "Активен";
   }
-  currentSubEl.append(subLabel, subExpiry);
+  currentSubEl.append(subLeft, subExpiry);
 
   if (!overview.plans.length) {
     const empty = document.createElement("div");
@@ -85,17 +109,17 @@ export function renderPlansView(
     return;
   }
 
-  const cards = overview.plans.map((plan) => {
+  const cards = overview.plans.map((plan, index) => {
     const isCurrent = plan.id === overview.currentPlan.id;
     const card = document.createElement("article");
     card.className = "pv-plan";
+    card.style.setProperty("--d", `${index * 65}ms`);
     if (plan.recommended) card.classList.add("is-featured");
     if (isCurrent) card.classList.add("is-current");
 
     const top = document.createElement("div");
     top.className = "pv-plan-top";
-    const nameEl = document.createElement("span");
-    nameEl.className = "pv-plan-name";
+    const nameEl = document.createElement("h3");
     nameEl.textContent = plan.name;
     top.append(nameEl);
 
@@ -131,6 +155,7 @@ export function renderPlansView(
           : "Нет ограничения",
       ),
       createSpecRow("Учёт кэша", plan.cacheTokenWeightPercent > 0 ? `${plan.cacheTokenWeightPercent}%` : "0% (бесплатно)"),
+      createSpecRow("Системный промпт сервера", "Отключён"),
     );
 
     const btn = document.createElement("button");

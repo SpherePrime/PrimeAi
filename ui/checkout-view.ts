@@ -25,6 +25,54 @@ export interface CheckoutControllerDeps {
   onPaidSuccess: () => Promise<void>;
 }
 
+function createPayIcon(method: UiPaymentMethod): HTMLElement {
+  const wrap = document.createElement("span");
+  wrap.className = `pv-pay-icon is-${method}`;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+
+  if (method === "sbp") {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M13 2 3 14h9l-1 8 10-12h-9l1-8z");
+    svg.append(path);
+  } else if (method === "crypto") {
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("cx", "12");
+    circle.setAttribute("cy", "12");
+    circle.setAttribute("r", "9");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M12 7v10M9 9.5h4.5a2 2 0 0 1 0 4H9h5a2 2 0 0 1 0 4H9");
+    svg.append(circle, path);
+  } else {
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "3");
+    rect.setAttribute("y", "6");
+    rect.setAttribute("width", "18");
+    rect.setAttribute("height", "13");
+    rect.setAttribute("rx", "3");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M3 10h18M16 14h2");
+    svg.append(rect, path);
+  }
+
+  wrap.append(svg);
+  return wrap;
+}
+
+function createAnimatedCheckMark(): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "pv-check-mark";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M5 13l4 4L19 7");
+  svg.append(path);
+  wrap.append(svg);
+  return wrap;
+}
+
 export function createCheckoutController(deps: CheckoutControllerDeps) {
   const modal = document.querySelector<HTMLElement>("#checkout")!;
   const titleEl = document.querySelector<HTMLElement>("#checkout-title")!;
@@ -56,10 +104,22 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
     return Number.isInteger(amount) ? `${amount.toLocaleString("ru-RU")} ₽` : `${amount.toFixed(2)} ₽`;
   }
 
+  function setSummary(planTitle: string, amount: number): void {
+    const left = document.createElement("div");
+    left.className = "pv-checkout-summary-left";
+    const kicker = document.createElement("span");
+    kicker.className = "pv-checkout-summary-kicker";
+    kicker.textContent = "Подписка · 30 дней";
+    const name = document.createElement("span");
+    name.textContent = planTitle;
+    left.append(kicker, name);
+    planEl.replaceChildren(left);
+    amountEl.textContent = formatRub(amount);
+  }
+
   function renderMethodPicker(plan: UiBillingPlan, balance: number): void {
     titleEl.textContent = "Способ оплаты";
-    planEl.textContent = plan.name;
-    amountEl.textContent = formatRub(plan.priceMonthly);
+    setSummary(plan.name, plan.priceMonthly);
 
     const methods = document.createElement("div");
     methods.className = "pv-pay-methods";
@@ -75,18 +135,26 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       btn.className = "pv-pay-method";
       btn.disabled = disabled;
 
+      const left = document.createElement("span");
+      left.className = "pv-pay-method-left";
+      const icon = createPayIcon(method);
+
       const copy = document.createElement("span");
       copy.className = "pv-pay-method-copy";
-      const strong = document.createElement("strong");
-      strong.textContent = label;
-      const small = document.createElement("small");
-      small.textContent = hint;
-      copy.append(strong, small);
+      const title = document.createElement("span");
+      title.className = "pv-pay-method-title";
+      title.textContent = label;
+      const sub = document.createElement("span");
+      sub.className = "pv-pay-method-sub";
+      sub.textContent = hint;
+      copy.append(title, sub);
+      left.append(icon, copy);
 
       const arrow = document.createElement("span");
+      arrow.className = "pv-pay-arrow";
       arrow.textContent = "→";
 
-      btn.append(copy, arrow);
+      btn.append(left, arrow);
       btn.addEventListener("click", () => {
         void beginPayment(plan, method);
       });
@@ -97,20 +165,23 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
     addOption(
       "sbp",
       "СБП · Быстрый платёж",
-      tooCheapForCashera ? "Доступно от 10 ₽" : "QR-код или ссылка банка без комиссии",
+      tooCheapForCashera ? "Доступно от 10 ₽" : "QR-код или приложение банка без комиссии",
       tooCheapForCashera,
     );
     addOption(
       "crypto",
       "Криптовалюта",
-      tooCheapForCashera ? "Доступно от 10 ₽" : "Оплата по счёту в браузере",
+      tooCheapForCashera ? "Доступно от 10 ₽" : "USDT, TON, BTC и др. по счёту",
       tooCheapForCashera,
     );
     const enoughBalance = balance >= plan.priceMonthly;
+    const shortfall = Math.max(0, plan.priceMonthly - balance);
     addOption(
       "balance",
       `С баланса аккаунта (${formatRub(balance)})`,
-      enoughBalance ? "Мгновенная активация без перехода в браузер" : "Недостаточно средств на балансе",
+      enoughBalance
+        ? "Мгновенная активация без перехода в браузер"
+        : `Недостаточно средств · не хватает ${formatRub(shortfall)}`,
       !enoughBalance,
     );
 
@@ -123,66 +194,103 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       return;
     }
 
-    planEl.textContent = state.planName || currentPlan?.name || "Подписка";
-    amountEl.textContent = formatRub(state.amount || currentPlan?.priceMonthly || 0);
-
-    const step = document.createElement("div");
-    step.className = "pv-step";
+    setSummary(
+      state.planName || currentPlan?.name || "Подписка",
+      state.amount || currentPlan?.priceMonthly || 0,
+    );
 
     if (state.step === "loading") {
       titleEl.textContent = "Подготовка платежа";
+      const box = document.createElement("div");
+      box.className = "pv-loader-box";
       const spin = document.createElement("div");
       spin.className = "pv-spinner";
       const text = document.createElement("p");
       text.className = "pv-sub";
       text.textContent = "Создаём счёт и запрашиваем реквизиты…";
-      step.append(spin, text);
-      bodyEl.replaceChildren(step);
+      box.append(spin, text);
+      bodyEl.replaceChildren(box);
       return;
     }
 
     if (state.step === "pending") {
       titleEl.textContent = state.method === "crypto" ? "Оплата криптовалютой" : "Оплата по СБП";
+      const wrap = document.createElement("div");
+
       if (state.qrCodeDataUrl) {
+        const qrWrap = document.createElement("div");
+        qrWrap.className = "pv-qr-wrap";
+        const qrBox = document.createElement("div");
+        qrBox.className = "pv-qr-box";
         const img = document.createElement("img");
         img.className = "pv-qr";
         img.alt = "QR-код для оплаты";
         img.src = state.qrCodeDataUrl;
-        step.append(img);
+        qrBox.append(img);
+        const hint = document.createElement("p");
+        hint.className = "pv-qr-hint";
+        hint.textContent = "Наведите камеру или приложение банка на QR-код";
+        qrWrap.append(qrBox, hint);
+        wrap.append(qrWrap);
       }
+
+      const actions = document.createElement("div");
+      actions.className = "pv-checkout-actions";
+
       if (state.paymentUrl) {
         const openBtn = document.createElement("button");
         openBtn.type = "button";
         openBtn.className = "pv-btn-primary";
         openBtn.textContent = "Открыть страницу оплаты в браузере →";
         openBtn.addEventListener("click", () => { void deps.openLink(); });
-        step.append(openBtn);
+        actions.append(openBtn);
       }
+
+      const copyValue = state.paymentUrl || state.qrText || "";
+      if (copyValue && navigator.clipboard) {
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "pv-btn-secondary";
+        copyBtn.textContent = "Скопировать ссылку на оплату";
+        copyBtn.addEventListener("click", () => {
+          void navigator.clipboard.writeText(copyValue).then(() => {
+            copyBtn.textContent = "Ссылка скопирована ✓";
+            window.setTimeout(() => {
+              copyBtn.textContent = "Скопировать ссылку на оплату";
+            }, 2000);
+          }).catch(() => {});
+        });
+        actions.append(copyBtn);
+      }
+
+      if (actions.childElementCount > 0) wrap.append(actions);
+
       const wait = document.createElement("div");
       wait.className = "pv-wait";
-      const pulse = document.createElement("span");
-      pulse.className = "pv-pulse";
+      const dot = document.createElement("span");
+      dot.className = "pv-wait-dot";
       const waitText = document.createElement("span");
       waitText.textContent = "Ожидаем подтверждение оплаты…";
-      wait.append(pulse, waitText);
-      step.append(wait);
-      bodyEl.replaceChildren(step);
+      wait.append(dot, waitText);
+      wrap.append(wait);
+
+      bodyEl.replaceChildren(wrap);
       return;
     }
 
     if (state.step === "paid") {
       stopPoll();
       titleEl.textContent = "Подписка активирована";
-      const mark = document.createElement("div");
-      mark.className = "pv-check-mark";
-      mark.textContent = "✓";
+      const box = document.createElement("div");
+      box.className = "pv-paid-box";
+      const mark = createAnimatedCheckMark();
       const text = document.createElement("p");
       text.className = "pv-sub";
       text.textContent = `Тариф «${state.planName}» успешно подключён, лимиты обновлены.`;
       const doneBtn = document.createElement("button");
       doneBtn.type = "button";
       doneBtn.className = "pv-btn-primary";
-      doneBtn.textContent = "К лимитам →";
+      doneBtn.textContent = "Перейти к лимитам →";
       doneBtn.addEventListener("click", () => {
         stopPoll();
         modal.hidden = true;
@@ -190,29 +298,28 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
         void deps.cancelPayment().catch(() => {});
         void deps.onPaidSuccess();
       });
-      step.append(mark, text, doneBtn);
-      bodyEl.replaceChildren(step);
+      box.append(mark, text, doneBtn);
+      bodyEl.replaceChildren(box);
       return;
     }
 
     stopPoll();
     titleEl.textContent = "Не удалось оплатить";
+    const box = document.createElement("div");
+    box.className = "pv-paid-box";
     const errText = document.createElement("p");
     errText.className = "pv-sub";
     errText.textContent = state.errorMessage || "Платёж отменён или истёк.";
     const retryBtn = document.createElement("button");
     retryBtn.type = "button";
-    retryBtn.className = "pv-btn-ghost";
-    retryBtn.textContent = "Выбрать другой способ";
+    retryBtn.className = "pv-btn-secondary";
+    retryBtn.textContent = "Выбрать другой способ оплаты";
     retryBtn.addEventListener("click", () => {
-      if (currentPlan) {
-        renderMethodPicker(currentPlan, currentBalance);
-      } else {
-        close();
-      }
+      if (currentPlan) renderMethodPicker(currentPlan, currentBalance);
+      else close();
     });
-    step.append(errText, retryBtn);
-    bodyEl.replaceChildren(step);
+    box.append(errText, retryBtn);
+    bodyEl.replaceChildren(box);
   }
 
   async function beginPayment(plan: UiBillingPlan, method: UiPaymentMethod): Promise<void> {
@@ -232,16 +339,32 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       expiresAt: null,
     });
 
-    const started = await deps.startPayment(plan, method);
-    renderCheckoutState(started);
-
-    if (started.step === "loading" || started.step === "pending") {
-      pollTimer = window.setInterval(() => {
-        void deps.pollState().then((next) => {
-          if (modal.hidden) return;
-          renderCheckoutState(next);
-        }).catch(() => {});
-      }, 2000);
+    try {
+      const started = await deps.startPayment(plan, method);
+      renderCheckoutState(started);
+      if (started.step === "loading" || started.step === "pending") {
+        pollTimer = window.setInterval(() => {
+          void deps.pollState().then((next) => {
+            if (modal.hidden) return;
+            renderCheckoutState(next);
+          }).catch(() => {});
+        }, 2000);
+      }
+    } catch (error) {
+      renderCheckoutState({
+        active: true,
+        step: "error",
+        planId: plan.id,
+        planName: plan.name,
+        method,
+        amount: plan.priceMonthly,
+        orderId: "",
+        paymentUrl: null,
+        qrCodeDataUrl: null,
+        qrText: null,
+        errorMessage: error instanceof Error ? error.message : "Ошибка при создании платежа",
+        expiresAt: null,
+      });
     }
   }
 

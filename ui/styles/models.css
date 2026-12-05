@@ -231,7 +231,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
-  margin: 38px 0 24px;
+  margin: 38px 0 20px;
   padding: 22px 0;
   border-top: 1px solid var(--pv-line);
   border-bottom: 1px solid var(--pv-line);

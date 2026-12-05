@@ -202,7 +202,7 @@ function render(state: UiState): void {
     topPlanChip: topPlanLabel,
     windowsContainer: limitsWindows,
     footerNote: limitsFooter,
-  });
+  }, () => { void openPlansView(); });
 }
 
 async function run(method: string, params: Record<string, unknown> = {}, successMessage?: string): Promise<UiState | null> {
@@ -289,7 +289,7 @@ async function refreshLimitsNow(announce = false): Promise<void> {
       topPlanChip: topPlanLabel,
       windowsContainer: limitsWindows,
       footerNote: limitsFooter,
-    });
+    }, () => { void openPlansView(); });
     if (announce) showToast("Лимиты обновлены");
   } catch (failure) {
     if (announce) showToast(failure instanceof Error ? failure.message : "Не удалось обновить лимиты", true);
