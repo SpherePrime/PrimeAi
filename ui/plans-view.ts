@@ -154,7 +154,6 @@ export function renderPlansView(
           ? formatWindowSpec(plan.tokensPerMonth, plan.requestsPerMonth)
           : "Нет ограничения",
       ),
-      createSpecRow("Учёт кэша", plan.cacheTokenWeightPercent > 0 ? `${plan.cacheTokenWeightPercent}%` : "0% (бесплатно)"),
       createSpecRow("Системный промпт сервера", "Отключён"),
     );
 
