@@ -152,7 +152,11 @@ export function renderPlansView(
     if (plan.monthlyEnabled) {
       specs.append(createSpecRow("Месячный лимит", formatWindowSpec(plan.tokensPerMonth, plan.requestsPerMonth)));
     }
-    specs.append(createSpecRow("Системный промпт сервера", "Отключён"));
+    specs.append(
+      createSpecRow("Системный промпт сервера", "Отключён"),
+      createSpecRow("Доступ к Prime Desktop", "Включён"),
+      createSpecRow("Доступ к Prime CLI", "Включён"),
+    );
 
     const btn = document.createElement("button");
     btn.type = "button";
