@@ -28,8 +28,9 @@ export function mountAccount(): void {
       button.textContent = signedIn ? "Выйти" : auth.waiting ? "Отменить вход" : "Войти через Google";
       status.textContent = auth.error || (signedIn ? auth.email : auth.waiting ? "Завершите вход в браузере…" : "Для работы плагина необходим вход");
       if (!signedIn) {
-    const checkout = document.getElementById("checkout");
-    if (checkout) checkout.hidden = true;
+    for (const modal of Array.from(document.querySelectorAll<HTMLElement>(".pv-modal"))) {
+      modal.hidden = true;
+    }
   }
   for (const element of Array.from(document.body.children)) {
         if (!(element instanceof HTMLElement) || element === panel || ["SCRIPT", "STYLE"].includes(element.tagName)) continue;

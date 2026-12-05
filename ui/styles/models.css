@@ -334,6 +334,16 @@
   background: var(--pv-line);
 }
 
+.model-menu-section {
+  padding: 6px 10px 3px;
+  font-family: var(--pv-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--pv-muted);
+}
+
 .model-option {
   display: flex;
   width: 100%;

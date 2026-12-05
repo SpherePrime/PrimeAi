@@ -165,6 +165,35 @@
         <div id="checkout-body"></div>
       </div>
     </div>
+    <div id="locked-model-modal" class="pv-modal" role="dialog" aria-modal="true" aria-labelledby="locked-modal-title" hidden>
+      <div class="pv-modal-scrim" id="locked-modal-scrim"></div>
+      <div class="pv-modal-card pv-locked-card">
+        <div class="pv-locked-top">
+          <div class="pv-locked-halo" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>
+          </div>
+          <button id="locked-modal-close" class="pv-icon-close" type="button" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="pv-locked-chip-row">
+          <span id="locked-modal-model" class="pv-locked-model-name">—</span>
+          <span id="locked-modal-plan" class="pv-locked-plan-badge">—</span>
+        </div>
+        <h2 id="locked-modal-title" class="pv-locked-title">Модель доступна по подписке</h2>
+        <p id="locked-modal-desc" class="pv-locked-desc"></p>
+        <ul class="pv-locked-perks">
+          <li><span class="pv-plan-spec-check">✓</span><span>Мгновенное открытие закрытых моделей сразу после оплаты</span></li>
+          <li><span class="pv-plan-spec-check">✓</span><span>Повышенные 5-часовые и недельные лимиты кредитов</span></li>
+          <li><span class="pv-plan-spec-check">✓</span><span>Доступ к Prime Desktop и Prime CLI с отдельными лимитами</span></li>
+        </ul>
+        <div class="pv-locked-actions">
+          <button id="locked-modal-upgrade" class="pv-btn-primary pv-locked-cta" type="button">
+            <span>Перейти к тарифам</span>
+            <span>→</span>
+          </button>
+          <button id="locked-modal-cancel" class="pv-btn-ghost" type="button">Остаться на текущем тарифе</button>
+        </div>
+      </div>
+    </div>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>

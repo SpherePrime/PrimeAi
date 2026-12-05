@@ -317,20 +317,51 @@ async function refreshLimitsNow(announce = false): Promise<void> {
   }
 }
 
+function openLockedModelModal(model: ModelOption): void {
+  const modal = document.getElementById("locked-model-modal");
+  const modelEl = document.getElementById("locked-modal-model");
+  const planEl = document.getElementById("locked-modal-plan");
+  const titleEl = document.getElementById("locked-modal-title");
+  const descEl = document.getElementById("locked-modal-desc");
+  if (!modal || !modelEl || !planEl || !titleEl || !descEl) return;
+
+  const planLabel = model.planLabel?.trim() || "платной подписки";
+  modelEl.textContent = model.name;
+  planEl.textContent = model.planLabel ? `Тариф ${model.planLabel}` : "По подписке";
+  titleEl.textContent = model.planLabel ? `Модель доступна с тарифа ${model.planLabel}` : "Модель доступна по подписке";
+  descEl.replaceChildren();
+  descEl.append("Модель ");
+  const bModel = document.createElement("b");
+  bModel.textContent = model.name;
+  descEl.append(bModel, " входит в подписку ");
+  const bPlan = document.createElement("b");
+  bPlan.textContent = planLabel;
+  descEl.append(bPlan, ". Оформите или обновите тариф — доступ откроется сразу после оплаты.");
+  modal.hidden = false;
+}
+
+function closeLockedModelModal(): void {
+  const modal = document.getElementById("locked-model-modal");
+  if (modal) modal.hidden = true;
+}
+
 function init() {
   watchTheme();
   chatPicker = new ModelPicker(document.querySelector<HTMLElement>("#chat-picker")!, {
     onSelect: (modelId, modelName) => { void run("selectModel", { modelId }, `Выбрана модель: ${modelName}`); },
+    onLockedClick: openLockedModelModal,
   });
   imagePicker = new ModelPicker(document.querySelector<HTMLElement>("#image-picker")!, {
     allowEmpty: true,
     emptyLabel: "Автоматически",
     onSelect: (modelId) => { void run("selectImageModel", { modelId }, modelId ? "Модель изображений выбрана" : "Выбор модели изображений снят"); },
+    onLockedClick: openLockedModelModal,
   });
   videoPicker = new ModelPicker(document.querySelector<HTMLElement>("#video-picker")!, {
     allowEmpty: true,
     emptyLabel: "Автоматически",
     onSelect: (modelId) => { void run("selectVideoModel", { modelId }, modelId ? "Модель видео выбрана" : "Выбор модели видео снят"); },
+    onLockedClick: openLockedModelModal,
   });
 
   checkoutController = createCheckoutController({
@@ -352,6 +383,16 @@ function init() {
   elements.limitsUpgradeBtn.addEventListener("click", () => { void openPlansView(); });
   elements.plansBackBtn.addEventListener("click", showWorkspaceView);
   elements.limitsRefreshBtn.addEventListener("click", () => { void refreshLimitsNow(true); });
+  document.getElementById("locked-modal-close")?.addEventListener("click", closeLockedModelModal);
+  document.getElementById("locked-modal-cancel")?.addEventListener("click", closeLockedModelModal);
+  document.getElementById("locked-modal-scrim")?.addEventListener("click", closeLockedModelModal);
+  document.getElementById("locked-modal-upgrade")?.addEventListener("click", () => {
+    closeLockedModelModal();
+    void openPlansView();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeLockedModelModal();
+  });
 
   document.querySelector("#refresh")!.addEventListener("click", () => { void run("refreshModels", {}, "Модели обновлены"); });
   const conciseResponses = elements.conciseResponses;

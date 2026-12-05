@@ -82,6 +82,7 @@ export interface ModelPickerOptions {
   allowEmpty?: boolean;
   emptyLabel?: string;
   onSelect: (modelId: string, modelName: string) => void;
+  onLockedClick?: (model: ModelOption) => void;
 }
 
 export class ModelPicker {
@@ -126,9 +127,14 @@ export class ModelPicker {
   }
 
   setModels(models: ModelOption[], selectedId: string): void {
+    const ordered = [...models].sort((left, right) => {
+      const leftRank = left.isAuto ? 0 : left.locked ? 1 : 2;
+      const rightRank = right.isAuto ? 0 : right.locked ? 1 : 2;
+      return leftRank - rightRank;
+    });
     this.models = this.options.allowEmpty
-      ? [{ id: "", name: this.options.emptyLabel || "Автоматически", isAuto: true, subtitle: "Выбор оптимальной модели" }, ...models]
-      : models;
+      ? [{ id: "", name: this.options.emptyLabel || "Автоматически", isAuto: true, subtitle: "Выбор оптимальной модели" }, ...ordered]
+      : ordered;
     this.selectedId = selectedId;
     this.syncTrigger();
     this.render();
@@ -186,7 +192,30 @@ export class ModelPicker {
       : this.models;
 
     this.list.replaceChildren();
-    visible.forEach((model, index) => {
+    let lastGroup: "auto" | "locked" | "free" | null = null;
+    const hasBothGroups = visible.some((m) => m.locked) && visible.some((m) => !m.isAuto && !m.locked);
+    visible.forEach((model) => {
+      const group: "auto" | "locked" | "free" = model.isAuto ? "auto" : model.locked ? "locked" : "free";
+      if (group !== lastGroup) {
+        if (lastGroup === "auto") {
+          const divider = document.createElement("div");
+          divider.className = "model-menu-divider";
+          this.list.append(divider);
+        }
+        if (hasBothGroups && group === "locked") {
+          const label = document.createElement("div");
+          label.className = "model-menu-section";
+          label.textContent = "Доступны по подписке";
+          this.list.append(label);
+        } else if (hasBothGroups && group === "free") {
+          const label = document.createElement("div");
+          label.className = "model-menu-section";
+          label.textContent = "Доступны сейчас";
+          this.list.append(label);
+        }
+        lastGroup = group;
+      }
+
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "model-option";
@@ -245,18 +274,17 @@ export class ModelPicker {
 
       btn.append(left, right);
       btn.addEventListener("click", () => {
+        if (model.locked && this.options.onLockedClick) {
+          this.close();
+          this.options.onLockedClick(model);
+          return;
+        }
         this.selectedId = model.id;
         this.syncTrigger();
         this.close();
         this.options.onSelect(model.id, model.name);
       });
       this.list.append(btn);
-
-      if (model.isAuto && index < visible.length - 1) {
-        const divider = document.createElement("div");
-        divider.className = "model-menu-divider";
-        this.list.append(divider);
-      }
     });
 
     this.empty.hidden = visible.length > 0;
