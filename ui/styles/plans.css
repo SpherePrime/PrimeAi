@@ -284,11 +284,10 @@
 
 .pv-plan-specs {
   list-style: none;
-  margin: 0 0 22px;
+  margin: 0 0 16px;
   padding: 0;
   display: grid;
   gap: 10px;
-  flex: 1;
 }
 
 .pv-plan-specs li {
@@ -334,6 +333,107 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.pv-plan-eco {
+  margin-top: auto;
+  margin-bottom: 18px;
+  padding: 12px 13px;
+  border-radius: 15px;
+  border: 1px solid var(--pv-line);
+  background: color-mix(in srgb, var(--pv-surface-2) 68%, transparent);
+}
+
+.pv-plan-eco-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pv-plan-eco-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--pv-muted);
+}
+
+.pv-plan-eco-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--pv-ok) 36%, transparent);
+  background: color-mix(in srgb, var(--pv-ok) 12%, transparent);
+  color: var(--pv-ok);
+  font-family: var(--pv-mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pv-plan-eco-pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pv-plan-eco-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pv-plan-eco-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--pv-line);
+  background: var(--pv-surface-glass);
+  transition: border-color .2s ease, transform .2s var(--pv-spring);
+}
+
+.pv-plan:hover .pv-plan-eco-item {
+  border-color: var(--pv-line-strong);
+}
+
+.pv-plan-eco-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--pv-accent-soft);
+  color: var(--pv-accent);
+  flex: none;
+}
+
+.pv-plan-eco-icon svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pv-plan-eco-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pv-text);
 }
 
 .pv-plan-btn {

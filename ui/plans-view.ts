@@ -48,6 +48,75 @@ function createCheckSvg(): SVGSVGElement {
   return svg;
 }
 
+function createAppSvg(kind: "desktop" | "cli"): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  if (kind === "desktop") {
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "3");
+    rect.setAttribute("y", "4");
+    rect.setAttribute("width", "18");
+    rect.setAttribute("height", "12");
+    rect.setAttribute("rx", "2.5");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M8 20h8M12 16v4");
+    svg.append(rect, path);
+  } else {
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "3");
+    rect.setAttribute("y", "4");
+    rect.setAttribute("width", "18");
+    rect.setAttribute("height", "16");
+    rect.setAttribute("rx", "2.5");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "m8 10 3 2.5L8 15M13 15h4");
+    svg.append(rect, path);
+  }
+  return svg;
+}
+
+function createAppTile(kind: "desktop" | "cli", title: string): HTMLDivElement {
+  const tile = document.createElement("div");
+  tile.className = "pv-plan-eco-item";
+
+  const icon = document.createElement("span");
+  icon.className = "pv-plan-eco-icon";
+  icon.append(createAppSvg(kind));
+
+  const name = document.createElement("span");
+  name.className = "pv-plan-eco-name";
+  name.textContent = title;
+
+  tile.append(icon, name);
+  return tile;
+}
+
+function createEcosystemBlock(): HTMLDivElement {
+  const box = document.createElement("div");
+  box.className = "pv-plan-eco";
+
+  const head = document.createElement("div");
+  head.className = "pv-plan-eco-head";
+  const title = document.createElement("span");
+  title.className = "pv-plan-eco-title";
+  title.textContent = "Доступ к приложениям";
+  const pill = document.createElement("span");
+  pill.className = "pv-plan-eco-pill";
+  pill.textContent = "Отдельные лимиты";
+  head.append(title, pill);
+
+  const grid = document.createElement("div");
+  grid.className = "pv-plan-eco-grid";
+  grid.append(
+    createAppTile("desktop", "Prime Desktop"),
+    createAppTile("cli", "Prime CLI"),
+  );
+
+  box.append(head, grid);
+  return box;
+}
+
 function createSpecRow(label: string, value: string): HTMLLIElement {
   const li = document.createElement("li");
 
@@ -154,9 +223,9 @@ export function renderPlansView(
     }
     specs.append(
       createSpecRow("Системный промпт сервера", "Отключён"),
-      createSpecRow("Доступ к Prime Desktop", "Включён"),
-      createSpecRow("Доступ к Prime CLI", "Включён"),
     );
+
+    const eco = createEcosystemBlock();
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -168,7 +237,7 @@ export function renderPlansView(
     btn.append(btnText, btnArrow);
     btn.addEventListener("click", () => onSelectPlan(plan));
 
-    card.append(top, priceEl, specs, btn);
+    card.append(top, priceEl, specs, eco, btn);
     return card;
   });
 
