@@ -176,8 +176,8 @@ export function renderLimitsCard(
 
   const cacheText = document.createElement("span");
   cacheText.textContent = limits.cacheWeightPercent > 0
-    ? `Учёт кэша: ${limits.cacheWeightPercent}% от стоимости обычных токенов`
-    : "Кэшированные токены в лимит не списываются (0%)";
+    ? `Учёт кэша: ${limits.cacheWeightPercent}% от стоимости обычных кредитов`
+    : "Кэшированный контекст кредиты не списывает (0%)";
 
   footerNote.replaceChildren(cacheText);
 
