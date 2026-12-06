@@ -15,14 +15,55 @@ export interface UiBillingPlan {
   cacheTokenWeightPercent: number;
 }
 
+export interface UiBillingBasePlan {
+  id: string;
+  name: string;
+  requestsPer5h: number;
+  tokensPer5h: number;
+  requestsPerWeek: number;
+  tokensPerWeek: number;
+}
+
 export interface UiBillingOverview {
   plans: UiBillingPlan[];
+  basePlan?: UiBillingBasePlan | null;
   currentPlan: {
     id: string;
     name: string;
     expiresAt: string | null;
   };
   balance: number;
+}
+
+function formatMultiplierWord(value: number): { num: string; word: string } {
+  const roundedInt = Math.round(value);
+  if (Math.abs(value - roundedInt) < 0.05) {
+    const mod10 = roundedInt % 10;
+    const mod100 = roundedInt % 100;
+    const word = mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14) ? "раза" : "раз";
+    return { num: String(roundedInt), word };
+  }
+  return { num: String(Number(value.toFixed(1))), word: "раза" };
+}
+
+function formatRelativeWindowSpec(
+  tokens: number,
+  requests: number,
+  refTokens: number,
+  refRequests: number,
+  refName: string,
+): string {
+  if (tokens <= 0 && requests <= 0) return "Без ограничений";
+  const ratio = tokens > 0 && refTokens > 0
+    ? tokens / refTokens
+    : requests > 0 && refRequests > 0
+      ? requests / refRequests
+      : 0;
+  if (ratio > 1.05) {
+    const { num, word } = formatMultiplierWord(ratio);
+    return `В ${num} ${word} больше ${refName}`;
+  }
+  return "Повышенный лимит";
 }
 
 function formatRub(amount: number): string {
@@ -209,7 +250,15 @@ export function renderPlansView(
     return;
   }
 
+  const plusPlan = overview.plans.find((item) => item.id.trim().toLowerCase() === "plus" || item.name.trim().toLowerCase() === "plus")
+    ?? overview.plans[0]
+    ?? null;
+  const freeRef = overview.basePlan ?? null;
+
   const cards = overview.plans.map((plan, index) => {
+    const isPlusBase = plusPlan ? plan.id === plusPlan.id : index === 0;
+    const refPlan = isPlusBase ? freeRef : plusPlan;
+    const refName = refPlan?.name?.trim() || (isPlusBase ? "Free" : "Plus");
     const isCurrent = plan.id === overview.currentPlan.id;
     const card = document.createElement("article");
     card.className = "pv-plan";
@@ -246,8 +295,14 @@ export function renderPlansView(
     const specs = document.createElement("ul");
     specs.className = "pv-plan-specs";
     specs.append(
-      createSpecRow("Лимит 5 часов", formatWindowSpec(plan.tokensPer5h, plan.requestsPer5h)),
-      createSpecRow("Лимит 7 дней", formatWindowSpec(plan.tokensPerWeek, plan.requestsPerWeek)),
+      createSpecRow(
+        "Лимит 5 часов",
+        formatRelativeWindowSpec(plan.tokensPer5h, plan.requestsPer5h, refPlan?.tokensPer5h ?? 0, refPlan?.requestsPer5h ?? 0, refName),
+      ),
+      createSpecRow(
+        "Лимит 7 дней",
+        formatRelativeWindowSpec(plan.tokensPerWeek, plan.requestsPerWeek, refPlan?.tokensPerWeek ?? 0, refPlan?.requestsPerWeek ?? 0, refName),
+      ),
     );
     if (plan.monthlyEnabled) {
       specs.append(createSpecRow("Месячный лимит", formatWindowSpec(plan.tokensPerMonth, plan.requestsPerMonth)));

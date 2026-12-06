@@ -56,6 +56,14 @@ export interface PluginBillingPlan {
 
 export interface PluginBillingOverview {
   plans: PluginBillingPlan[];
+  basePlan?: {
+    id: string;
+    name: string;
+    requestsPer5h: number;
+    tokensPer5h: number;
+    requestsPerWeek: number;
+    tokensPerWeek: number;
+  } | null;
   currentPlan: {
     id: string;
     name: string;
