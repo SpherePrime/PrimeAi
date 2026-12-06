@@ -106,31 +106,11 @@ function buildWindowCard(label: string, win: UiLimitWindow): { node: HTMLElement
   const meta = document.createElement("div");
   meta.className = "limits-window-meta";
 
-  const usageEl = document.createElement("span");
-  const strongUsage = document.createElement("b");
-  if (win.limitTokens > 0) {
-    const remainingTokens = Math.max(0, win.limitTokens - win.usedTokens);
-    strongUsage.textContent = `${formatTokenAmount(remainingTokens)} / ${formatTokenAmount(win.limitTokens)}`;
-    usageEl.append("Ост. ", strongUsage, " кред.");
-  } else if (win.limitRequests > 0) {
-    const remainingRequests = Math.max(0, win.limitRequests - win.usedRequests);
-    strongUsage.textContent = `${remainingRequests} / ${win.limitRequests}`;
-    usageEl.append("Ост. ", strongUsage, " запр.");
-  } else {
-    strongUsage.textContent = formatTokenAmount(win.usedTokens);
-    usageEl.append(strongUsage, " · без лимита");
-  }
-
-  if (win.limitTokens > 0 && win.limitRequests > 0) {
-    const remainingRequests = Math.max(0, win.limitRequests - win.usedRequests);
-    usageEl.append(` · ${remainingRequests}/${win.limitRequests} запр.`);
-  }
-
   const resetEl = document.createElement("span");
   resetEl.className = "limits-window-reset";
-  resetEl.append(createClockIcon(), hasLimit ? formatResetIn(win.resetInSeconds) : "Активно");
+  resetEl.append(createClockIcon(), hasLimit ? formatResetIn(win.resetInSeconds) : "Без ограничения");
 
-  meta.append(usageEl, resetEl);
+  meta.append(resetEl);
   card.append(top, meter, meta);
   return { node: card, remainingPct, hasLimit };
 }
