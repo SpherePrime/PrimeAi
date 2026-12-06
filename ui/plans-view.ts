@@ -254,6 +254,7 @@ export function renderPlansView(
     }
     specs.append(
       createSpecRow("Системный промпт сервера", "Отключён"),
+      createSpecRow("Доступ к новым моделям", "Открыт"),
     );
 
     const eco = createEcosystemBlock(onInstallApp);
