@@ -174,20 +174,18 @@ export function renderLimitsCard(
   }
   windowsContainer.replaceChildren(...built.map((item) => item.node));
 
-  const cacheText = document.createElement("span");
-  cacheText.textContent = limits.cacheWeightPercent > 0
-    ? `Учёт кэша: ${limits.cacheWeightPercent}% от стоимости обычных кредитов`
-    : "Кэшированный контекст кредиты не списывает (0%)";
-
-  footerNote.replaceChildren(cacheText);
+  footerNote.replaceChildren();
 
   const lowRemaining = built.some((item) => item.hasLimit && item.remainingPct <= 25);
   if (lowRemaining && onUpgradeClick) {
+    footerNote.hidden = false;
     const cta = document.createElement("button");
     cta.type = "button";
     cta.className = "limits-foot-cta";
     cta.textContent = "Запас подходит к концу · Увеличить на подписке →";
     cta.addEventListener("click", onUpgradeClick);
     footerNote.append(cta);
+  } else {
+    footerNote.hidden = true;
   }
 }
