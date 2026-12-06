@@ -353,11 +353,12 @@
 }
 
 .pv-plan-eco-title {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
   color: var(--pv-muted);
+  white-space: nowrap;
 }
 
 .pv-plan-eco-pill {
@@ -369,7 +370,7 @@
 
 .pv-plan-eco-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
