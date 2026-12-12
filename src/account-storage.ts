@@ -14,11 +14,11 @@ async function protect(value: Buffer, decrypt: boolean): Promise<Buffer> {
   });
 }
 
-export async function loadAccount(path: string): Promise<{ token?: unknown }> {
+export async function loadAccount(path: string): Promise<{ token?: unknown; email?: unknown }> {
   return JSON.parse((await protect(await readFile(path), true)).toString("utf8"));
 }
 
-export async function saveAccount(path: string, token: string): Promise<void> {
-  const content = await protect(Buffer.from(JSON.stringify({ token })), false);
+export async function saveAccount(path: string, token: string, email?: string): Promise<void> {
+  const content = await protect(Buffer.from(JSON.stringify({ token, email })), false);
   await writeFile(path, content, { mode: 0o600 });
 }

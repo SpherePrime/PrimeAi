@@ -24,16 +24,29 @@ export class AccountAuth {
   private async restore(): Promise<void> {
     try {
       const stored = await loadAccount(this.path);
-      if (typeof stored.token !== "string") return;
+      if (typeof stored.token !== "string" || !stored.token) return;
+      this.token = stored.token;
+      this.email = typeof stored.email === "string" ? stored.email : "";
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.error = "Не удалось прочитать сохранённую сессию";
+      return;
+    }
+    try {
       const response = await fetch(`${site}/api/auth/me`, {
-        headers: { authorization: `Bearer ${stored.token}` },
+        headers: { authorization: `Bearer ${this.token}` },
         signal: AbortSignal.timeout(10_000), redirect: "error",
       });
-      if (!response.ok) return;
+      if (response.status === 401 || response.status === 403) {
+        this.token = "";
+        this.email = "";
+        return;
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = await response.json() as { user?: { email?: string }; email?: string };
-      this.email = payload.user?.email ?? payload.email ?? "";
-      this.token = stored.token;
-    } catch {}
+      this.email = payload.user?.email ?? payload.email ?? this.email;
+    } catch {
+      this.error = "Не удалось проверить аккаунт. Сохранённая сессия будет проверена при подключении.";
+    }
   }
 
   async getToken(): Promise<string> {
@@ -74,7 +87,7 @@ export class AccountAuth {
         const result = await response.json().catch(() => ({})) as { status?: string; token?: string; user?: { email?: string } };
         if (flow !== this.flow) return;
         if (result.status === "success" && result.token) {
-          await saveAccount(this.path, result.token);
+          await saveAccount(this.path, result.token, result.user?.email);
           if (flow !== this.flow) { await unlink(this.path).catch(() => {}); return; }
           this.token = result.token;
           this.email = result.user?.email ?? "";
