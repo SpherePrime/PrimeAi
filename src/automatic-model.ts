@@ -1,6 +1,7 @@
 import type { PublicModel } from "./types.js";
 
 export const automaticModelId = "__primeai_auto__";
+export const automaticModelHostId = "Автоматически";
 
 export function addAutomaticModel(models: PublicModel[]): PublicModel[] {
   const availableModels = models.filter((model) => model.id !== automaticModelId);

@@ -7,6 +7,7 @@ import {
 } from "astra-plugin-sdk";
 import { CompletionError } from "./completion-error.js";
 import { isTransientConnectionError } from "./connection-retry.js";
+import { hostModelId, hostModelIdFor } from "./host-model-id.js";
 import {
   formatLimitChatNotice,
   formatPlanRequiredChatNotice,
@@ -51,19 +52,18 @@ function formatImageTokenTag(tokens: number | undefined): string {
 }
 
 export function toImageModelList(models: PublicModel[], selectedImageModelId: string): ImageModelList {
-  const imageModels = models
-    .filter((model) => model.kind === "image")
-    .map((model) => {
-      const tag = formatImageTokenTag(model.imageGenerationTokens);
-      return {
-        id: model.id,
-        name: tag ? `${model.name} (${tag})` : model.name,
-        acceptsInputImages: false,
-      };
-    });
-  const trimmedSelected = selectedImageModelId.trim();
-  const defaultModel = imageModels.some((model) => model.id === trimmedSelected)
-    ? trimmedSelected
+  const sourceModels = models.filter((model) => model.kind === "image");
+  const imageModels = sourceModels.map((model) => {
+    const tag = formatImageTokenTag(model.imageGenerationTokens);
+    return {
+      id: hostModelId(model),
+      name: tag ? `${model.name} (${tag})` : model.name,
+      acceptsInputImages: false,
+    };
+  });
+  const selectedHostId = hostModelIdFor(sourceModels, selectedImageModelId);
+  const defaultModel = imageModels.some((model) => model.id === selectedHostId)
+    ? selectedHostId
     : (imageModels[0]?.id ?? "");
   return { models: imageModels, defaultModel };
 }

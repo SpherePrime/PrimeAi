@@ -14,9 +14,10 @@ import {
   type PluginContext,
 } from "astra-plugin-sdk";
 import { completeForAstra } from "./ai-bridge.js";
-import { addAutomaticModel, automaticModelId } from "./automatic-model.js";
+import { addAutomaticModel, automaticModelHostId, automaticModelId } from "./automatic-model.js";
 import { resolveClientId } from "./client-identity.js";
 import { loadDeployment } from "./deployment.js";
+import { hostModelId, hostModelIdFor, resolveHostModelId } from "./host-model-id.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import {
   formatLimitChatNotice,
@@ -159,11 +160,14 @@ export class PrimeAiRuntime {
         return;
       }
       const state = await abortable(this.state.load(), controller.signal);
+      if (this.models.length === 0) await this.refreshModels().catch(() => undefined);
       yield* completeForAstra(request, {
         selectedModel: async (requestedModel) => {
-          const requested = requestedModel.trim();
+          const textModels = this.textModels();
+          const requested = resolveHostModelId(textModels, requestedModel);
           if (requested && requested !== automaticModelId) return requested;
-          return state.selectedModelId || automaticModelId;
+          const selected = resolveHostModelId(textModels, state.selectedModelId);
+          return selected || automaticModelId;
         },
         strictModel: async () => true,
         conciseResponses: state.conciseResponses,
@@ -201,12 +205,12 @@ export class PrimeAiRuntime {
   async aiModelList(): Promise<AiModelList> {
     if (this.models.length === 0) await this.refreshModels().catch(() => undefined);
     const state = await this.state.load();
-    const textModels = this.models.filter((model) => model.kind === undefined || model.kind === "text");
+    const textModels = this.textModels();
     const models: AiModelInfo[] = textModels.map((model) => {
       const hasCustomMult = typeof model.tokenMultiplier === "number" && Number.isFinite(model.tokenMultiplier) && model.tokenMultiplier > 0 && model.tokenMultiplier !== 1;
       const displayName = hasCustomMult ? `${model.name} (×${model.tokenMultiplier})` : model.name;
       return {
-        id: model.id,
+        id: hostModelId(model),
         name: displayName,
         hints: {
           acceptsImages: model.supportsVision === true,
@@ -215,16 +219,17 @@ export class PrimeAiRuntime {
     });
     if (models.length === 0) {
       models.push({
-        id: automaticModelId,
+        id: automaticModelHostId,
         name: "Автоматически (наилучший пинг)",
         hints: {
           acceptsImages: true,
         },
       });
     }
-    const defaultModel = models.some((model) => model.id === state.selectedModelId)
-      ? state.selectedModelId
-      : (models[0]?.id ?? automaticModelId);
+    const preferredModelId = hostModelIdFor(textModels, state.selectedModelId);
+    const defaultModel = models.some((model) => model.id === preferredModelId)
+      ? preferredModelId
+      : (models[0]?.id ?? automaticModelHostId);
     return {
       models,
       defaultModel,
@@ -311,7 +316,8 @@ export class PrimeAiRuntime {
         throw new UpdateRequiredError(updateNotice);
       }
       const fallbackModel = kind === "image" ? state.imageModelId : state.videoModelId;
-      const model = input.model?.trim() || fallbackModel.trim();
+      const requestedModel = input.model?.trim() || fallbackModel.trim();
+      const model = resolveHostModelId(this.generationModels(kind), requestedModel);
       const result = await this.client.generate(kind, {
         prompt: input.prompt,
         n: input.n,
@@ -406,15 +412,18 @@ export class PrimeAiRuntime {
 
   async selectModel(modelId: string): Promise<RuntimePublicState> {
     await this.refreshModels();
-    if (!this.models.some((model) => (model.kind === undefined || model.kind === "text") && model.id === modelId)) throw new Error("Модель недоступна");
-    await this.state.selectModel(modelId);
+    const resolvedModelId = resolveHostModelId(this.textModels(), modelId);
+    if (!this.textModels().some((model) => model.id === resolvedModelId)) throw new Error("Модель недоступна");
+    await this.state.selectModel(resolvedModelId);
     return this.publicState();
   }
 
   async selectImageModel(modelId: string): Promise<RuntimePublicState> {
     await this.refreshModels();
-    if (modelId && !this.models.some((model) => model.kind === "image" && model.id === modelId)) throw new Error("Модель недоступна");
-    await this.state.selectImageModel(modelId);
+    const imageModels = this.generationModels("image");
+    const resolvedModelId = resolveHostModelId(imageModels, modelId);
+    if (modelId && !imageModels.some((model) => model.id === resolvedModelId)) throw new Error("Модель недоступна");
+    await this.state.selectImageModel(resolvedModelId);
     return this.publicState();
   }
 
@@ -452,14 +461,15 @@ export class PrimeAiRuntime {
   }
 
   async pingModel(modelId: string): Promise<RuntimePublicState> {
+    const resolvedModelId = resolveHostModelId(this.textModels(), modelId);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), pingTimeoutMs);
     try {
-      const result = await this.client.testModel(modelId, controller.signal);
-      this.lastPing = { ok: result.ok, latencyMs: result.latencyMs, modelId };
+      const result = await this.client.testModel(resolvedModelId, controller.signal);
+      this.lastPing = { ok: result.ok, latencyMs: result.latencyMs, modelId: resolvedModelId };
       this.lastError = "";
     } catch (error) {
-      this.lastPing = { ok: false, latencyMs: 0, modelId };
+      this.lastPing = { ok: false, latencyMs: 0, modelId: resolvedModelId };
       this.lastError = error instanceof Error ? error.message : "Сервер недоступен";
     } finally {
       clearTimeout(timer);
@@ -532,5 +542,15 @@ export class PrimeAiRuntime {
       .finally(() => {
         this.modelSyncRunning = false;
       });
+  }
+
+  private textModels(): PublicModel[] {
+    return this.models.filter((model) => model.kind === undefined || model.kind === "text");
+  }
+
+  private generationModels(kind: GenerationKind): PublicModel[] {
+    if (kind === "image") return this.models.filter((model) => model.kind === "image");
+    if (kind === "video") return this.models.filter((model) => model.kind === "video");
+    return this.textModels();
   }
 }
