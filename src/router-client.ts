@@ -7,6 +7,7 @@ import type {
   ModelTestResult,
   PluginBillingOverview,
   PluginLimitsSnapshot,
+  PluginTokenBillingConfig,
   PublicModel,
   RouterCompletionRequest,
   RouterEvent,
@@ -53,14 +54,15 @@ export class RouterClient {
     this.sessionToken = new SessionToken(serverUrl, fetchRequest, accountToken);
   }
 
-  private async request(url: string, options: RequestInit): Promise<Response> {
+  private async request(url: string, options: RequestInit, retryUnauthorized = true): Promise<Response> {
     await this.accountToken?.();
     const token = this.accountToken ? await this.sessionToken.get() : this.pluginToken || await this.sessionToken.get();
     if (options.signal?.aborted) throw options.signal.reason;
     const response = await this.fetchRequest(url, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } });
     if (response.status !== 401 || this.pluginToken) return response;
-    await response.body?.cancel();
     this.sessionToken.invalidate(token);
+    if (!retryUnauthorized) return response;
+    await response.body?.cancel();
     const refreshedToken = await this.sessionToken.get();
     if (options.signal?.aborted) throw options.signal.reason;
     return this.fetchRequest(url, { ...options, headers: { ...options.headers, authorization: `Bearer ${refreshedToken}` } });
@@ -113,6 +115,24 @@ export class RouterClient {
     });
     if (!response.ok) throw new Error(`PrimeAI limits request failed: ${response.status}`);
     return await response.json() as PluginLimitsSnapshot;
+  }
+
+  async transferLimits({ direction }: { direction: "to_desktop" | "to_plugin" }, signal?: AbortSignal): Promise<{ ok: true }> {
+    const timeout = AbortSignal.timeout(15_000);
+    const response = await this.request(`${this.serverUrl}/api/plugin/limits/transfer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ direction }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store",
+      redirect: "error",
+    }, false);
+    const payload = await response.json().catch(() => null) as { ok?: unknown; error?: unknown; message?: unknown } | null;
+    if (!response.ok || payload?.ok !== true) {
+      const message = typeof payload?.message === "string" ? payload.message : payload?.error;
+      throw new Error(typeof message === "string" && message ? message : `Не удалось перенести лимиты (${response.status})`);
+    }
+    return { ok: true };
   }
 
   async getBillingPlans(signal?: AbortSignal): Promise<PluginBillingOverview> {
@@ -220,6 +240,118 @@ export class RouterClient {
       planId?: string;
       planName?: string;
       expiresAt?: string | null;
+      limits?: PluginLimitsSnapshot | null;
+      error?: string;
+    };
+    if (!response.ok) {
+      throw new Error(payload.error || `Ошибка проверки оплаты (${response.status})`);
+    }
+    return { status: payload.status ?? "pending", ...payload };
+  }
+
+  async getTokenBillingConfig(signal?: AbortSignal): Promise<PluginTokenBillingConfig> {
+    const timeout = AbortSignal.timeout(15_000);
+    const headers = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/tokens/config`, {
+      headers,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      throw new Error(payload.error || `Не удалось загрузить цены токенов (${response.status})`);
+    }
+    return await response.json() as PluginTokenBillingConfig;
+  }
+
+  async createTokenCheckout(
+    amountRub: number,
+    method: BillingPaymentMethod,
+  ): Promise<{
+    status: "pending" | "success";
+    orderId: string;
+    paymentUrl?: string | null;
+    amount: number;
+    tokensAmount: number;
+    discountPercent: number;
+    tokenBalance?: number;
+    balance?: number;
+    limits?: PluginLimitsSnapshot | null;
+  }> {
+    const timeout = AbortSignal.timeout(25_000);
+    const vpnHeaders = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/tokens/checkout`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...vpnHeaders },
+      body: JSON.stringify({ amountRub, method }),
+      signal: timeout,
+    });
+    const payload = await response.json().catch(() => ({})) as { error?: string } & Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(typeof payload.error === "string" ? payload.error : `Не удалось создать оплату (${response.status})`);
+    }
+    return payload as unknown as {
+      status: "pending" | "success";
+      orderId: string;
+      paymentUrl?: string | null;
+      amount: number;
+      tokensAmount: number;
+      discountPercent: number;
+      tokenBalance?: number;
+      balance?: number;
+      limits?: PluginLimitsSnapshot | null;
+    };
+  }
+
+  async getTokenRequisites(orderId: string): Promise<{
+    status?: string;
+    qr?: string;
+    qr_image?: string;
+    payment_link?: string;
+    qr_code_data_url?: string;
+    payment_url?: string;
+    error?: string;
+  }> {
+    const timeout = AbortSignal.timeout(15_000);
+    const vpnHeaders = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/tokens/requisites/${encodeURIComponent(orderId)}`, {
+      headers: vpnHeaders,
+      signal: timeout,
+      cache: "no-store",
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      status?: string;
+      qr?: string;
+      qr_image?: string;
+      payment_link?: string;
+      qr_code_data_url?: string;
+      payment_url?: string;
+      error?: string;
+    };
+    if (!response.ok) {
+      throw new Error(payload.error || `Не удалось получить реквизиты (${response.status})`);
+    }
+    return payload;
+  }
+
+  async checkTokenStatus(orderId: string): Promise<{
+    status: string;
+    tokensAmount?: number;
+    tokenBalance?: number;
+    limits?: PluginLimitsSnapshot | null;
+    error?: string;
+  }> {
+    const timeout = AbortSignal.timeout(15_000);
+    const vpnHeaders = await this.vpnHeaders();
+    const response = await this.request(`${this.serverUrl}/api/plugin/billing/tokens/status/${encodeURIComponent(orderId)}`, {
+      headers: vpnHeaders,
+      signal: timeout,
+      cache: "no-store",
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      status?: string;
+      tokensAmount?: number;
+      tokenBalance?: number;
       limits?: PluginLimitsSnapshot | null;
       error?: string;
     };

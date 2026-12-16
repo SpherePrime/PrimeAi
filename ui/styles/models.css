@@ -23,6 +23,159 @@
 
 .pv-split > .model-card {
   padding: 28px;
+  display: flex;
+  flex-direction: column;
+}
+
+.pv-split .actions {
+  margin-bottom: 20px;
+}
+
+.limit-transfer {
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--pv-line);
+}
+
+.limit-transfer h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -.02em;
+}
+
+.limit-transfer p {
+  margin: 6px 0 14px;
+  color: color-mix(in srgb, var(--pv-muted) 70%, var(--pv-text));
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#transfer-confirmation .pv-modal-card {
+  background: radial-gradient(340px 220px at 50% 25%, var(--pv-accent-soft), transparent), var(--pv-surface);
+}
+
+#transfer-confirmation #transfer-heading {
+  font-size: 22px;
+  letter-spacing: -.03em;
+}
+
+#transfer-route {
+  display: grid;
+  grid-template-columns: 1fr 26% 1fr;
+  padding: 14px 0 24px;
+  border-bottom: 1px solid var(--pv-line);
+  text-align: center;
+}
+
+#transfer-route svg, #transfer-details svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.transfer-end {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.transfer-end svg {
+  width: 58px;
+  height: 58px;
+  padding: 13px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, var(--pv-surface-2), var(--pv-surface));
+  border: 1px solid var(--pv-line-strong);
+  box-shadow: inset 0 1px #ffffff12;
+}
+
+.transfer-end:last-child svg {
+  color: var(--pv-accent-2);
+  background: var(--pv-accent-soft);
+  border-color: color-mix(in srgb, var(--pv-accent) 42%, transparent);
+}
+
+.transfer-flow {
+  color: var(--pv-accent-2);
+  font-size: 32px;
+  letter-spacing: -.04em;
+}
+
+.transfer-flow svg {
+  display: block;
+  width: 90%;
+  margin: auto;
+}
+
+#transfer-details, #transfer-error {
+  margin: 21px 0 24px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+#transfer-details p {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 13px 0;
+  color: color-mix(in srgb, var(--pv-text) 84%, var(--pv-muted));
+}
+
+#transfer-details svg {
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--pv-accent);
+}
+
+#transfer-confirmation .transfer-actions {
+  grid-template-columns: 1fr 1.65fr;
+}
+
+#transfer-confirmation button.ghost {
+  min-height: 48px;
+  font-size: 14px;
+}
+
+#transfer-confirmation #transfer-submit {
+  border: 0;
+  background: linear-gradient(120deg, var(--pv-accent), var(--pv-accent-2));
+  color: var(--pv-ink);
+}
+
+#transfer-submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+#transfer-error {
+  color: var(--pv-danger);
+  overflow-wrap: anywhere;
+}
+
+.transfer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.transfer-actions .ghost {
+  padding: 10px 6px;
+  gap: 6px;
+  color: var(--pv-text);
+  background: var(--pv-surface-2);
+}
+
+.transfer-actions svg {
+  color: var(--pv-accent);
+}
+
+.transfer-actions .ghost:hover:not(:disabled) {
+  color: var(--pv-accent);
+  border-color: color-mix(in srgb, var(--pv-accent) 50%, transparent);
+  background: var(--pv-accent-soft);
 }
 
 .card-kicker {

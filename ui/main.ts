@@ -1,12 +1,12 @@
+import { mountLimitTransfer } from "./limit-transfer";
 import { mountAccount } from "./account";
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountAccount); else mountAccount();
 
 import { createCheckoutController, type UiCheckoutState, type UiPaymentMethod } from "./checkout-view";
 import { createInstallController } from "./install-view";
 import { formatTokenAmount, renderLimitsCard, type UiLimitsSnapshot } from "./limits-view";
 import { ModelPicker, type ModelOption } from "./model-picker";
 import { swapText } from "./motion";
-import { renderPlansView, type UiBillingOverview, type UiBillingPlan } from "./plans-view";
+import { buildTokenTopupSection, renderPlansView, type UiBillingOverview, type UiBillingPlan, type UiTokenBillingConfig } from "./plans-view";
 import { watchTheme } from "./theme";
 
 interface AstraBridge {
@@ -345,6 +345,31 @@ function openLockedModelModal(model: ModelOption): void {
   modal.hidden = false;
 }
 
+async function loadTokenTopup(): Promise<void> {
+  const body = document.getElementById("token-topup-body")!;
+  body.textContent = "Загрузка цен…";
+  try {
+    const config = await callRaw<UiTokenBillingConfig>("getTokenBillingConfig");
+    const widget = buildTokenTopupSection(config, (plan) => {
+      checkoutController?.open(plan, config.balance ?? billingCache?.balance ?? 0);
+    });
+    if (stateCache?.limits?.tokenBalance == null) {
+      document.getElementById("home-token-balance")!.textContent = config.tokenBalance.toLocaleString("ru-RU");
+    }
+    body.replaceChildren(widget);
+  } catch (failure) {
+    const msg = failure instanceof Error ? failure.message : "Не удалось загрузить цены токенов";
+    const errEl = document.createElement("p");
+    errEl.className = "pv-plans-empty";
+    errEl.textContent = msg;
+    const retry = document.createElement("button");
+    retry.className = "ghost";
+    retry.textContent = "Повторить";
+    retry.onclick = () => void loadTokenTopup();
+    body.replaceChildren(errEl, retry);
+  }
+}
+
 function closeLockedModelModal(): void {
   const modal = document.getElementById("locked-model-modal");
   if (modal) modal.hidden = true;
@@ -371,15 +396,21 @@ function init() {
 
   checkoutController = createCheckoutController({
     startPayment: (plan: UiBillingPlan, method: UiPaymentMethod) =>
-      callRaw<UiCheckoutState>("billingStart", { planId: plan.id, planName: plan.name, method }),
+      callRaw<UiCheckoutState>("billingStart", {
+        planId: plan.id,
+        planName: plan.name,
+        method,
+        ...(plan.id === "tokens" ? { amountRub: plan.priceMonthly } : {}),
+      }),
     pollState: () => callRaw<UiCheckoutState>("billingState"),
     cancelPayment: () => callRaw("billingCancel"),
     openLink: () => callRaw("billingOpenLink"),
-    onPaidSuccess: async () => {
+    onPaidSuccess: async (tokens) => {
       showWorkspaceView();
       await run("refreshModels");
       await refreshLimitsNow(false);
-      showToast("Подписка активирована");
+      if (tokens) void loadTokenTopup();
+      showToast(tokens ? "Баланс API-токенов пополнен" : "Подписка активирована");
     },
   });
   installController = createInstallController({
@@ -396,6 +427,7 @@ function init() {
   elements.limitsUpgradeBtn.addEventListener("click", () => { void openPlansView(); });
   elements.plansBackBtn.addEventListener("click", showWorkspaceView);
   elements.limitsRefreshBtn.addEventListener("click", () => { void refreshLimitsNow(true); });
+  mountAccount(loadTokenTopup);
   document.getElementById("locked-modal-close")?.addEventListener("click", closeLockedModelModal);
   document.getElementById("locked-modal-cancel")?.addEventListener("click", closeLockedModelModal);
   document.getElementById("locked-modal-scrim")?.addEventListener("click", closeLockedModelModal);
@@ -434,6 +466,12 @@ function init() {
     });
   });
   elements.pingModel.addEventListener("click", checkModelPing);
+  mountLimitTransfer(async (direction) => {
+    const result = await callRaw<{ ok?: boolean; error?: string }>("transferLimits", { direction });
+    if (!result?.ok) throw new Error(result?.error || "Не удалось подтвердить перевод");
+    showToast(direction === "to_desktop" ? "Лимиты переведены в Prime Desktop" : "Лимиты получены из Prime Desktop");
+    await refreshLimitsNow();
+  });
   const bridge = window.astra as (typeof window.astra & {
     on?: (name: string, cb: (payload: unknown) => void) => void;
     onBackendMessage?: (cb: (msg: { event?: string; type?: string; payload?: Record<string, unknown> }) => void) => void;

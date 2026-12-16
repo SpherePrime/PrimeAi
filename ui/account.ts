@@ -1,7 +1,7 @@
 import { callAccount } from "./account-bridge";
 interface AuthState { signedIn: boolean; waiting: boolean; email: string; error: string }
 
-export function mountAccount(): void {
+export function mountAccount(onSignIn: () => void): void {
   const panel = document.createElement("section");
   panel.className = "account-login";
   panel.innerHTML = '<div class="account-card"><div class="account-brand">/// PrimeAI</div><h1>Войдите, чтобы начать</h1><p>Один аккаунт Prime для доступа к моделям и инструментам PrimeAI.</p><button type="button">Войти через Google</button><p role="status">Проверка сессии…</p></div>';
@@ -24,7 +24,10 @@ export function mountAccount(): void {
       for (const element of Array.from(card.children)) {
         if (element instanceof HTMLElement && element !== button && element !== status) element.hidden = signedIn;
       }
-      if (justSignedIn) void window.astra?.callBackend("refreshModels", {}).catch(() => {});
+      if (justSignedIn) {
+        onSignIn();
+        void window.astra?.callBackend("refreshModels", {}).catch(() => {});
+      }
       button.textContent = signedIn ? "Выйти" : auth.waiting ? "Отменить вход" : "Войти через Google";
       status.textContent = auth.error || (signedIn ? auth.email : auth.waiting ? "Завершите вход в браузере…" : "Для работы плагина необходим вход");
       if (!signedIn) {

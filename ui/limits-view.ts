@@ -14,6 +14,8 @@ export interface UiLimitsSnapshot {
   fiveHour: UiLimitWindow;
   weekly: UiLimitWindow;
   monthly?: UiLimitWindow | null;
+  tokenBalance?: number;
+  billingSource?: "subscription" | "token_balance";
 }
 
 export function formatTokenAmount(value: number): string {
@@ -152,6 +154,26 @@ export function renderLimitsCard(
   if (limits.monthly) {
     built.push(buildWindowCard("30 дней", limits.monthly));
   }
+
+  const homeTokenBalanceEl = document.getElementById("home-token-balance");
+  const homeTokenStatusEl = document.getElementById("home-token-status");
+  const tokenBalance = Math.max(0, Math.trunc(Number(limits.tokenBalance ?? 0)));
+  if (homeTokenBalanceEl) {
+    homeTokenBalanceEl.textContent = tokenBalance.toLocaleString("ru-RU");
+  }
+  if (homeTokenStatusEl) {
+    if (limits.billingSource === "token_balance") {
+      homeTokenStatusEl.textContent = "Активно · списывается с токенов";
+      homeTokenStatusEl.classList.add("is-active");
+    } else if (tokenBalance > 0) {
+      homeTokenStatusEl.textContent = "Резерв · после лимитов подписки";
+      homeTokenStatusEl.classList.remove("is-active");
+    } else {
+      homeTokenStatusEl.textContent = "Доступ ко всем моделям без подписки";
+      homeTokenStatusEl.classList.remove("is-active");
+    }
+  }
+
   windowsContainer.replaceChildren(...built.map((item) => item.node));
 
   footerNote.replaceChildren();

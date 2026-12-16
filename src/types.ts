@@ -37,6 +37,26 @@ export interface PluginLimitsSnapshot {
   fiveHour: PluginLimitWindowSnapshot;
   weekly: PluginLimitWindowSnapshot;
   monthly?: PluginLimitWindowSnapshot | null;
+  tokenBalance?: number;
+  billingSource?: "subscription" | "token_balance";
+}
+
+export interface TokenDiscountTier {
+  minTokens: number;
+  discountPercent: number;
+}
+
+export interface TokenPricingConfig {
+  pricePerMillionRub: number;
+  minAmountRub: number;
+  maxAmountRub: number;
+  discountTiers: TokenDiscountTier[];
+}
+
+export interface PluginTokenBillingConfig {
+  pricing: TokenPricingConfig;
+  tokenBalance: number;
+  balance: number;
 }
 
 export interface PluginBillingPlan {

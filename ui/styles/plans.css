@@ -165,6 +165,210 @@
   gap: 18px;
 }
 
+@media (min-width: 640px) {
+  .pv-plans[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+#token-topup-body {
+  display: grid;
+  flex: 1;
+}
+
+#pv-token-topup {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  align-items: center;
+  gap: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pv-line);
+}
+
+.pv-token-controls {
+  display: grid;
+  gap: 10px;
+}
+
+.pv-token-slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 8px;
+}
+
+.pv-token-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+
+.pv-token-slider:focus-visible {
+  outline: 2px solid var(--pv-accent);
+  outline-offset: 6px;
+}
+
+.pv-token-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--pv-accent), var(--pv-accent-2) var(--p), var(--pv-line-strong) var(--p));
+}
+
+.pv-token-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff7ed;
+  border: 4px solid var(--pv-accent);
+  box-shadow: 0 0 0 4px var(--pv-accent-soft);
+  cursor: grab;
+  transition: transform .15s ease;
+}
+
+.pv-token-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.pv-token-amount-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pv-line-strong);
+  background: var(--pv-surface-2);
+  min-width: 120px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.pv-token-amount-box:focus-within {
+  border-color: var(--pv-accent);
+  box-shadow: 0 0 0 3px var(--pv-accent-soft);
+}
+
+.pv-token-amount-input {
+  width: 82px;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent;
+  color: var(--pv-text);
+  font-family: var(--pv-font);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: right;
+  outline: none !important;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.pv-token-amount-input::-webkit-inner-spin-button,
+.pv-token-amount-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pv-token-amount-box span {
+  font-size: 13px;
+  color: var(--pv-muted);
+  font-weight: 700;
+}
+
+.pv-token-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pv-token-preset {
+  flex: 1;
+  white-space: nowrap;
+  padding: 8px 4px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--pv-surface-2);
+  color: color-mix(in srgb, var(--pv-text) 70%, var(--pv-muted));
+  font-size: 12px;
+  font-weight: 600;
+  transition: border-color .18s, color .18s, background .18s;
+}
+
+.pv-token-preset:hover,
+.pv-token-preset.is-active {
+  border-color: var(--pv-accent);
+  background: var(--pv-accent-soft);
+  color: var(--pv-text);
+}
+
+.pv-token-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--pv-line);
+}
+
+.pv-token-summary-main {
+  flex: 1 1 175px;
+  display: grid;
+  gap: 5px;
+}
+
+.pv-token-out {
+  font-size: clamp(17px, 5.5cqi, 23px);
+  font-weight: 750;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pv-text);
+}
+
+.pv-token-meta {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--pv-muted) 65%, var(--pv-text));
+}
+
+.pv-token-bonus {
+  font-size: 13px;
+  color: var(--pv-ok);
+}
+
+.pv-token-discount-badge {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pv-ok) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pv-ok) 45%, transparent);
+  color: var(--pv-ok);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pv-plan-btn.pv-token-buy-btn {
+  min-height: 50px;
+  font-size: 15px;
+  border: 0;
+  background: linear-gradient(125deg, var(--pv-accent), var(--pv-accent-2));
+  color: var(--pv-ink);
+  box-shadow: inset 0 1px #ffffff42;
+  justify-content: center;
+  gap: 12px;
+}
+
+.pv-token-buy-btn span:last-child {
+  font-size: 19px;
+}
+
 .pv-plan {
   position: relative;
   display: flex;
@@ -549,6 +753,22 @@
   place-items: center;
   padding: 20px;
   border-radius: inherit;
+}
+
+:is(#checkout, #transfer-confirmation) .pv-modal-card {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(448px, 100% - 40px);
+  height: fit-content;
+  max-height: calc(100% - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html:has(:is(#checkout, #transfer-confirmation):not([hidden])) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 
 .pv-modal[hidden] {

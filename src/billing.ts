@@ -5,6 +5,7 @@ import type {
   PluginBillingCheckoutView,
   PluginBillingOverview,
   PluginLimitsSnapshot,
+  PluginTokenBillingConfig,
 } from "./types.js";
 
 function idleCheckout(): PluginBillingCheckoutView {
@@ -36,6 +37,10 @@ export class PluginBillingService {
 
   getPlansOverview(): Promise<PluginBillingOverview> {
     return this.client.getBillingPlans();
+  }
+
+  getTokenConfig(): Promise<PluginTokenBillingConfig> {
+    return this.client.getTokenBillingConfig();
   }
 
   checkoutSnapshot(): PluginBillingCheckoutView {
@@ -103,7 +108,7 @@ export class PluginBillingService {
         planName: created.planName || planName,
       };
 
-      void this.loadRequisitesAndPoll(created.orderId, flow);
+      void this.loadRequisitesAndPoll(created.orderId, flow, false);
       return this.checkoutSnapshot();
     } catch (failure) {
       if (flow !== this.flow) return this.checkoutSnapshot();
@@ -116,12 +121,72 @@ export class PluginBillingService {
     }
   }
 
-  private async loadRequisitesAndPoll(orderId: string, flow: number): Promise<void> {
+  async startTokenCheckout(
+    amountRub: number,
+    planName: string,
+    method: BillingPaymentMethod,
+  ): Promise<PluginBillingCheckoutView> {
+    const flow = ++this.flow;
+    this.stopPolling();
+    this.checkout = {
+      active: true,
+      step: "loading",
+      planId: "tokens",
+      planName: planName || "Пополнение токенов",
+      method,
+      amount: amountRub,
+      orderId: "",
+      paymentUrl: null,
+      qrCodeDataUrl: null,
+      qrText: null,
+      errorMessage: "",
+      expiresAt: null,
+    };
+
     try {
-      const req = await this.client.getBillingRequisites(orderId);
+      const created = await this.client.createTokenCheckout(amountRub, method);
+      if (flow !== this.flow) return this.checkoutSnapshot();
+
+      if (created.status === "success") {
+        this.checkout = {
+          ...this.checkout,
+          step: "paid",
+          orderId: created.orderId,
+          amount: created.amount,
+          expiresAt: null,
+        };
+        await this.onPaid(created.limits);
+        return this.checkoutSnapshot();
+      }
+
+      this.checkout = {
+        ...this.checkout,
+        orderId: created.orderId,
+        amount: created.amount,
+        paymentUrl: created.paymentUrl ?? null,
+      };
+
+      void this.loadRequisitesAndPoll(created.orderId, flow, true);
+      return this.checkoutSnapshot();
+    } catch (failure) {
+      if (flow !== this.flow) return this.checkoutSnapshot();
+      this.checkout = {
+        ...this.checkout,
+        step: "error",
+        errorMessage: failure instanceof Error ? failure.message : "Не удалось создать оплату",
+      };
+      return this.checkoutSnapshot();
+    }
+  }
+
+  private async loadRequisitesAndPoll(orderId: string, flow: number, isTokenOrder: boolean): Promise<void> {
+    try {
+      const req = isTokenOrder
+        ? await this.client.getTokenRequisites(orderId)
+        : await this.client.getBillingRequisites(orderId);
       if (flow !== this.flow) return;
       if (req.status === "paid") {
-        await this.handlePaidOrder(orderId, flow);
+        await this.handlePaidOrder(orderId, flow, isTokenOrder);
         return;
       }
       this.checkout = {
@@ -149,21 +214,24 @@ export class PluginBillingService {
     }
 
     this.pollTimer = setInterval(() => {
-      void this.pollOrderStatus(orderId, flow);
+      void this.pollOrderStatus(orderId, flow, isTokenOrder);
     }, 3000);
     this.pollTimer.unref?.();
   }
 
-  private async pollOrderStatus(orderId: string, flow: number): Promise<void> {
+  private async pollOrderStatus(orderId: string, flow: number, isTokenOrder: boolean): Promise<void> {
     if (flow !== this.flow) {
       this.stopPolling();
       return;
     }
     try {
-      const result = await this.client.checkBillingStatus(orderId);
+      const result = isTokenOrder
+        ? await this.client.checkTokenStatus(orderId)
+        : await this.client.checkBillingStatus(orderId);
       if (flow !== this.flow) return;
       if (result.status === "success") {
-        await this.handlePaidOrder(orderId, flow, result.expiresAt ?? null, result.limits);
+        const exp = "expiresAt" in result ? (result.expiresAt ?? null) : null;
+        await this.handlePaidOrder(orderId, flow, isTokenOrder, exp, result.limits);
       } else if (result.status === "failed" || result.status === "expired" || result.status === "cancelled") {
         this.stopPolling();
         this.checkout = {
@@ -178,6 +246,7 @@ export class PluginBillingService {
   private async handlePaidOrder(
     orderId: string,
     flow: number,
+    isTokenOrder: boolean,
     expiresAt: string | null = null,
     limits?: PluginLimitsSnapshot | null,
   ): Promise<void> {
@@ -186,9 +255,11 @@ export class PluginBillingService {
     let finalLimits = limits;
     if (finalLimits === undefined) {
       try {
-        const status = await this.client.checkBillingStatus(orderId);
+        const status = isTokenOrder
+          ? await this.client.checkTokenStatus(orderId)
+          : await this.client.checkBillingStatus(orderId);
         if (flow !== this.flow) return;
-        finalExpiresAt = status.expiresAt ?? finalExpiresAt;
+        finalExpiresAt = ("expiresAt" in status ? status.expiresAt : null) ?? finalExpiresAt;
         finalLimits = status.limits ?? null;
       } catch {}
     }

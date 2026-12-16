@@ -24,6 +24,24 @@ export interface UiBillingBasePlan {
   tokensPerWeek: number;
 }
 
+export interface UiTokenDiscountTier {
+  minTokens: number;
+  discountPercent: number;
+}
+
+export interface UiTokenPricingConfig {
+  pricePerMillionRub: number;
+  minAmountRub: number;
+  maxAmountRub: number;
+  discountTiers: UiTokenDiscountTier[];
+}
+
+export interface UiTokenBillingConfig {
+  pricing: UiTokenPricingConfig;
+  tokenBalance: number;
+  balance: number;
+}
+
 export interface UiBillingOverview {
   plans: UiBillingPlan[];
   basePlan?: UiBillingBasePlan | null;
@@ -207,6 +225,203 @@ function createSpecRow(label: string, value: string): HTMLLIElement {
   return li;
 }
 
+function computeLocalTokenQuote(amountRub: number, pricing: UiTokenPricingConfig) {
+  const pricePerM = pricing.pricePerMillionRub > 0 ? pricing.pricePerMillionRub : 250;
+  const baseTokens = Math.floor((amountRub / pricePerM) * 1_000_000);
+  const tiers = [...(pricing.discountTiers ?? [])]
+    .filter((t) => t.minTokens > 0 && t.discountPercent > 0 && t.discountPercent <= 90)
+    .sort((a, b) => a.minTokens - b.minTokens);
+  let appliedTier: UiTokenDiscountTier | null = null;
+  let nextTier: UiTokenDiscountTier | null = null;
+  for (let i = 0; i < tiers.length; i += 1) {
+    if (baseTokens >= tiers[i].minTokens) {
+      appliedTier = tiers[i];
+    } else if (!nextTier) {
+      nextTier = tiers[i];
+    }
+  }
+  const discountPercent = appliedTier ? appliedTier.discountPercent : 0;
+  const effectivePrice = Math.max(0.01, Math.round(pricePerM * (1 - discountPercent / 100) * 100) / 100);
+  const totalTokens = Math.floor((amountRub / effectivePrice) * 1_000_000);
+  const bonusTokens = Math.max(0, totalTokens - baseTokens);
+  return {
+    amountRub,
+    basePricePerMillion: pricePerM,
+    effectivePricePerMillion: effectivePrice,
+    discountPercent,
+    baseTokens,
+    bonusTokens,
+    totalTokens,
+    nextTier,
+  };
+}
+
+export function buildTokenTopupSection(
+  tokenConfig: UiTokenBillingConfig,
+  onSelectPlan: (plan: UiBillingPlan) => void,
+): HTMLElement {
+  const { pricing } = tokenConfig;
+  const minRub = Math.ceil(pricing.minAmountRub);
+  const maxRub = Math.floor(pricing.maxAmountRub);
+  let selectedRub = Math.min(maxRub, Math.max(minRub, 500));
+
+  const section = document.createElement("section");
+  section.id = "pv-token-topup";
+  section.setAttribute("aria-label", "Пополнение API-токенов");
+
+  const controls = document.createElement("div");
+  controls.className = "pv-token-controls";
+
+  const sliderRow = document.createElement("div");
+  sliderRow.className = "pv-token-slider-row";
+
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.className = "pv-token-slider";
+  slider.min = String(minRub);
+  slider.max = String(maxRub);
+  slider.step = "1";
+  slider.setAttribute("aria-label", "Сумма пополнения в рублях");
+  slider.value = String(selectedRub);
+
+  const amountInputWrap = document.createElement("div");
+  amountInputWrap.className = "pv-token-amount-box";
+  const amountInput = document.createElement("input");
+  amountInput.type = "number";
+  amountInput.className = "pv-token-amount-input";
+  amountInput.min = String(minRub);
+  amountInput.max = String(maxRub);
+  amountInput.step = "1";
+  amountInput.required = true;
+  amountInput.setAttribute("aria-label", "Точная сумма в рублях");
+  amountInput.value = String(selectedRub);
+  const rubSuffix = document.createElement("span");
+  rubSuffix.textContent = "₽";
+  amountInputWrap.append(amountInput, rubSuffix);
+
+  const amountLabel = document.createElement("span");
+  amountLabel.textContent = "Сумма пополнения";
+  sliderRow.append(amountLabel, amountInputWrap);
+
+  const presets = document.createElement("div");
+  presets.className = "pv-token-presets";
+  const presetValues = [100, 500, 1250, 2500, 5000].filter((v) => v >= minRub && v <= pricing.maxAmountRub);
+
+  const summary = document.createElement("div");
+  summary.className = "pv-token-summary";
+  const summaryLeft = document.createElement("div");
+  summaryLeft.className = "pv-token-summary-main";
+  const tokensOut = document.createElement("div");
+  tokensOut.className = "pv-token-out";
+  const tokensMeta = document.createElement("div");
+  tokensMeta.className = "pv-token-meta";
+  const bonus = document.createElement("span");
+  bonus.className = "pv-token-bonus";
+  summaryLeft.append(tokensOut, tokensMeta, bonus);
+
+  const discountBadge = document.createElement("span");
+  discountBadge.className = "pv-token-discount-badge";
+  discountBadge.hidden = true;
+
+  const buyBtn = document.createElement("button");
+  buyBtn.type = "button";
+  buyBtn.className = "pv-plan-btn pv-token-buy-btn";
+
+  summary.append(summaryLeft, discountBadge);
+
+  function updateUI(rub: number) {
+    buyBtn.disabled = false;
+    selectedRub = rub;
+    slider.value = String(selectedRub);
+    amountInput.value = String(selectedRub);
+    const pct = Math.max(0, Math.min(100, ((Math.min(maxRub, selectedRub) - minRub) / Math.max(1, maxRub - minRub)) * 100));
+    slider.style.setProperty("--p", `${pct}%`);
+
+    const quote = computeLocalTokenQuote(selectedRub, pricing);
+    tokensOut.textContent = `+${quote.totalTokens.toLocaleString("ru-RU")} токенов`;
+    const parts = [`${formatRub(quote.effectivePricePerMillion)} за 1 млн`];
+    bonus.hidden = quote.bonusTokens === 0;
+    bonus.textContent = `В том числе бонус: +${quote.bonusTokens.toLocaleString("ru-RU")}`;
+    if (quote.nextTier) {
+      const needRub = Math.ceil((quote.nextTier.minTokens / 1_000_000) * pricing.pricePerMillionRub) - selectedRub;
+      if (needRub > 0) {
+        parts.push(`ещё ${formatRub(needRub)} до скидки −${quote.nextTier.discountPercent}%`);
+      }
+    }
+    tokensMeta.textContent = parts.join(" · ");
+
+    if (quote.discountPercent > 0) {
+      discountBadge.hidden = false;
+      discountBadge.textContent = `Скидка −${quote.discountPercent}%`;
+    } else {
+      discountBadge.hidden = true;
+    }
+
+    buyBtn.replaceChildren();
+    const t = document.createElement("span");
+    t.textContent = `Пополнить за ${formatRub(selectedRub)}`;
+    const a = document.createElement("span");
+    a.textContent = "→";
+    buyBtn.append(t, a);
+
+    for (const child of Array.from(presets.children)) {
+      if (child instanceof HTMLButtonElement) {
+        child.classList.toggle("is-active", Number(child.dataset.amount) === selectedRub);
+      }
+    }
+  }
+
+  for (const val of presetValues) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "pv-token-preset";
+    chip.dataset.amount = String(val);
+    chip.textContent = formatRub(val);
+    chip.addEventListener("click", () => updateUI(val));
+    presets.append(chip);
+  }
+
+  slider.addEventListener("input", () => updateUI(Number(slider.value)));
+  amountInput.addEventListener("input", () => {
+    const parsed = Number(amountInput.value);
+    if (amountInput.validity.valid) {
+      updateUI(parsed);
+    } else {
+      bonus.hidden = true;
+      buyBtn.disabled = true;
+      buyBtn.textContent = "Введите сумму";
+      tokensOut.textContent = `От ${formatRub(minRub)} до ${formatRub(maxRub)}`;
+      tokensMeta.textContent = "Укажите целое число рублей";
+      discountBadge.hidden = true;
+      presets.querySelector(".is-active")?.classList.remove("is-active");
+    }
+  });
+
+  buyBtn.addEventListener("click", () => {
+    const quote = computeLocalTokenQuote(selectedRub, pricing);
+    onSelectPlan({
+      id: "tokens",
+      name: `Пополнение ${formatTokenAmount(quote.totalTokens)} токенов`,
+      priceMonthly: selectedRub,
+      recommended: false,
+      requestsPer5h: 0,
+      tokensPer5h: 0,
+      requestsPerWeek: 0,
+      tokensPerWeek: 0,
+      monthlyEnabled: false,
+      requestsPerMonth: 0,
+      tokensPerMonth: 0,
+      cacheTokenWeightPercent: 0,
+    });
+  });
+
+  controls.append(sliderRow, slider);
+  if (presetValues.length) controls.append(presets);
+  section.append(controls, summary, buyBtn);
+  updateUI(selectedRub);
+  return section;
+}
+
 export function renderPlansView(
   overview: UiBillingOverview,
   elements: {
@@ -328,5 +543,6 @@ export function renderPlansView(
     return card;
   });
 
+  listEl.dataset.count = String(overview.plans.length);
   listEl.replaceChildren(...cards);
 }

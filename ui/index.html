@@ -22,18 +22,36 @@
     </header>
     <section id="view-workspace" class="pv-view pv-workspace" aria-label="Модели и настройки PrimeAI">
       <div class="pv-split">
-        <aside class="pv-hero">
-          <p class="pv-eyebrow pv-reveal" style="--d: 0ms"><i></i>Рабочее пространство</p>
-          <h1 class="pv-title">
-            <span class="pv-line"><span class="pv-line-in" style="--d: 60ms">Ваши идеи.</span></span>
-            <span class="pv-line"><span class="pv-line-in" style="--d: 140ms">Возможности</span></span>
-            <span class="pv-line"><em class="pv-line-in pv-shine-text" style="--d: 220ms">без границ.</em></span>
-          </h1>
-          <p class="pv-lead pv-reveal" style="--d: 320ms">Общайтесь с ИИ, создавайте изображения и видео. Модели и инструменты — в одном месте.</p>
-          <ul class="pv-facts">
-            <li class="pv-reveal" style="--d: 420ms"><span class="pv-fact-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Автоматический подбор модели</li>
-            <li class="pv-reveal" style="--d: 500ms"><span class="pv-fact-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-3 3V11a9 9 0 0 1 18 0Z"/><path d="M7 10h8M7 14h5"/></svg></span>Инструменты и инструкции</li>
-          </ul>
+        <aside class="pv-card hero-tokens-card pv-reveal" aria-labelledby="tokens-title">
+          <div class="wallet-head">
+            <h1 id="tokens-title">API-токены</h1>
+            <div class="hero-tokens-val-row"><b id="home-token-balance">—</b> на балансе</div>
+            <svg class="wallet-art" viewBox="0 0 154 112" aria-hidden="true">
+              <defs>
+                <linearGradient id="coin-edge">
+                  <stop stop-color="#9e320a"/><stop offset=".15" stop-color="#ff8137"/>
+                  <stop offset=".27" stop-color="#ffd18b"/><stop offset=".46" stop-color="#fc772b"/>
+                  <stop offset=".78" stop-color="#9c2908"/><stop offset="1" stop-color="#ff8034"/>
+                </linearGradient>
+                <linearGradient id="coin-face" x2=".8" y2="1">
+                  <stop stop-color="#ffe09a"/><stop offset=".48" stop-color="#ff8e3c"/><stop offset="1" stop-color="#eb440e"/>
+                </linearGradient>
+                <g id="prime-coin">
+                  <path d="M-44 0v11a44 18 0 0 0 88 0V0" fill="url(#coin-edge)" stroke="#9b370c"/>
+                  <ellipse rx="44" ry="18" fill="url(#coin-face)" stroke="#ffc17b"/>
+                  <ellipse rx="37" ry="14" fill="none" stroke="#b5410b" opacity=".55"/>
+                  <path d="M-20 6l10-13h8L-12 6zm12 3L6-9h8L0 9zM6 6L16-6h8L14 6z" fill="#fff0c7"/>
+                </g>
+              </defs>
+              <g transform="translate(64 45) rotate(-10)">
+                <use href="#prime-coin" y="34"/><use href="#prime-coin" x="-4" y="21"/>
+                <use href="#prime-coin" y="8"/><use href="#prime-coin" x="-2" y="-5"/>
+              </g>
+              <path fill="#ffcf95" d="M128 19q0 11 10 11-10 0-10 11 0-11-10-11 10 0 10-11M12 43q0 7 6 7-6 0-6 7 0-7-6-7 6 0 6-7"/>
+            </svg>
+          </div>
+          <p id="home-token-status" class="limits-tokens-status">Доступ ко всем моделям без подписки</p>
+          <div id="token-topup-body">Загрузка цен…</div>
         </aside>
         <article class="pv-card model-card pv-reveal" style="--d: 180ms">
           <div class="card-kicker"><span>01 / Диалог</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-3 3V11a9 9 0 0 1 18 0Z"/><path d="M7 10h8M7 14h5"/></svg></div>
@@ -56,6 +74,14 @@
       </div>
           <p class="model-description">Выберите модель вручную или доверьте подбор серверу — по доступности и скорости ответа.</p>
           <div class="actions"><button id="ping-model" class="primary" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Проверить пинг</span></button></div>
+          <section class="limit-transfer" aria-labelledby="transfer-title">
+            <h2 id="transfer-title">Перевод лимитов</h2>
+            <p id="transfer-note" aria-live="polite">По 50% лимитов на 5 часов и 7 дней. В каждом направлении — один перевод в 48 часов.</p>
+            <div class="transfer-actions" id="transfer-options">
+              <button type="button" class="ghost" id="to-desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>В Prime Desktop</button>
+              <button type="button" class="ghost" id="to-plugin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Из Prime Desktop</button>
+            </div>
+          </section>
         </article>
       </div>
       <div class="pv-summary pv-reveal" style="--d: 420ms" aria-label="Текущие настройки">
@@ -151,6 +177,39 @@
       <div id="plans-list" class="pv-plans"></div>
     </section>
     <footer class="pv-footer"><span id="availability">Подключаемся к серверу…</span><span>PrimeAI / Astra</span></footer>
+    <div id="transfer-confirmation" class="pv-modal" role="dialog" aria-modal="true" aria-labelledby="transfer-heading" aria-describedby="transfer-route transfer-details" hidden>
+      <div class="pv-modal-scrim" id="transfer-scrim"></div>
+      <div class="pv-modal-card" tabindex="-1">
+        <div class="pv-modal-head">
+          <h2 id="transfer-heading">Перевод лимитов</h2>
+          <button id="transfer-close" class="pv-icon-close" type="button" aria-label="Закрыть">✕</button>
+        </div>
+        <div id="transfer-route">
+          <div id="transfer-plugin" class="transfer-end">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4"/></svg>
+            Плагин
+          </div>
+          <div class="transfer-flow">
+            <strong>50%</strong>
+            <svg viewBox="0 0 88 16" aria-hidden="true"><path d="M2 8h82m-6-6 6 6-6 6"/></svg>
+          </div>
+          <div id="transfer-desktop" class="transfer-end">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M12 17v4m-5 0h10"/></svg>
+            Prime Desktop
+          </div>
+        </div>
+        <div id="transfer-details">
+          <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-8z"/></svg>Половина лимитов тарифа на 5 часов и 7 дней</p>
+          <p id="transfer-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Раз в 48 часов в каждом направлении</p>
+          <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6"/></svg>Баланс API-токенов не изменится</p>
+        </div>
+        <p id="transfer-error" role="alert" hidden></p>
+        <div class="transfer-actions">
+          <button type="button" class="ghost" id="transfer-cancel">Отмена</button>
+          <button type="button" class="ghost" id="transfer-submit">Перевести 50%</button>
+        </div>
+      </div>
+    </div>
     <div id="checkout" class="pv-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" hidden>
       <div class="pv-modal-scrim"></div>
       <div class="pv-modal-card">

@@ -394,6 +394,13 @@ export class PrimeAiRuntime {
     return snapshot;
   }
 
+  async transferLimits(direction: unknown): Promise<{ ok: true }> {
+    if (direction !== "to_desktop" && direction !== "to_plugin") {
+      throw new Error("Некорректное направление переноса лимитов");
+    }
+    return this.client.transferLimits({ direction });
+  }
+
   clearAccountSessionState(): void {
     this.limits = null;
     this.billing.cancelCheckout();

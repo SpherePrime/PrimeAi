@@ -22,7 +22,7 @@ export interface CheckoutControllerDeps {
   pollState: () => Promise<UiCheckoutState>;
   cancelPayment: () => Promise<unknown>;
   openLink: () => Promise<unknown>;
-  onPaidSuccess: () => Promise<void>;
+  onPaidSuccess: (tokens: boolean) => Promise<void>;
 }
 
 function createPayIcon(method: UiPaymentMethod): HTMLElement {
@@ -85,6 +85,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
   let currentPlan: UiBillingPlan | null = null;
   let currentBalance = 0;
   let pollTimer = 0;
+  let lastRenderKey = "";
 
   function stopPoll(): void {
     if (pollTimer) {
@@ -95,6 +96,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
 
   function close(): void {
     stopPoll();
+    lastRenderKey = "";
     modal.hidden = true;
     currentPlan = null;
     void deps.cancelPayment().catch(() => {});
@@ -109,7 +111,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
     left.className = "pv-checkout-summary-left";
     const kicker = document.createElement("span");
     kicker.className = "pv-checkout-summary-kicker";
-    kicker.textContent = "Подписка · 30 дней";
+    kicker.textContent = currentPlan?.id === "tokens" ? "API-токены" : "Подписка · 30 дней";
     const name = document.createElement("span");
     name.textContent = planTitle;
     left.append(kicker, name);
@@ -193,6 +195,12 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       close();
       return;
     }
+
+    const renderKey = `${state.step}|${state.orderId}|${state.qrCodeDataUrl ?? ""}|${state.paymentUrl ?? ""}|${state.errorMessage ?? ""}`;
+    if (state.step === "pending" && renderKey === lastRenderKey) {
+      return;
+    }
+    lastRenderKey = renderKey;
 
     setSummary(
       state.planName || currentPlan?.name || "Подписка",
@@ -280,23 +288,24 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
 
     if (state.step === "paid") {
       stopPoll();
-      titleEl.textContent = "Подписка активирована";
+      const tokens = currentPlan?.id === "tokens";
+      titleEl.textContent = tokens ? "Баланс пополнен" : "Подписка активирована";
       const box = document.createElement("div");
       box.className = "pv-paid-box";
       const mark = createAnimatedCheckMark();
       const text = document.createElement("p");
       text.className = "pv-sub";
-      text.textContent = `Тариф «${state.planName}» успешно подключён, лимиты обновлены.`;
+      text.textContent = tokens ? "API-токены зачислены на баланс." : `Тариф «${state.planName}» успешно подключён, лимиты обновлены.`;
       const doneBtn = document.createElement("button");
       doneBtn.type = "button";
       doneBtn.className = "pv-btn-primary";
-      doneBtn.textContent = "Перейти к лимитам →";
+      doneBtn.textContent = tokens ? "Готово" : "Перейти к лимитам →";
       doneBtn.addEventListener("click", () => {
         stopPoll();
         modal.hidden = true;
         currentPlan = null;
         void deps.cancelPayment().catch(() => {});
-        void deps.onPaidSuccess();
+        void deps.onPaidSuccess(tokens);
       });
       box.append(mark, text, doneBtn);
       bodyEl.replaceChildren(box);
@@ -374,6 +383,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
   return {
     open(plan: UiBillingPlan, balance: number) {
       stopPoll();
+      lastRenderKey = "";
       currentPlan = plan;
       currentBalance = balance;
       modal.hidden = false;

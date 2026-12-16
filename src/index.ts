@@ -125,12 +125,20 @@ export const app = plugin({
       },
       getState: () => getRuntime().publicState(true),
       getLimits: () => getRuntime().refreshLimits(),
+      transferLimits: (params) => getRuntime().transferLimits(record(params).direction),
       getBilling: () => getRuntime().billing.getPlansOverview(),
+      getTokenBillingConfig: () => getRuntime().billing.getTokenConfig(),
       billingStart: (params) => {
         const data = record(params);
         const method = String(data.method ?? "sbp");
         const normalizedMethod = method === "crypto" || method === "balance" ? method : "sbp";
-        return getRuntime().billing.startCheckout(String(data.planId ?? ""), String(data.planName ?? ""), normalizedMethod);
+        const planId = String(data.planId ?? "");
+        const planName = String(data.planName ?? "");
+        const amountRub = typeof data.amountRub === "number" ? data.amountRub : Number(data.amountRub ?? 0);
+        if (planId === "tokens" && Number.isFinite(amountRub) && amountRub > 0) {
+          return getRuntime().billing.startTokenCheckout(amountRub, planName, normalizedMethod);
+        }
+        return getRuntime().billing.startCheckout(planId, planName, normalizedMethod);
       },
       billingState: () => getRuntime().billing.checkoutSnapshot(),
       billingCancel: () => getRuntime().billing.cancelCheckout(),
