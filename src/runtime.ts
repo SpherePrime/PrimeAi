@@ -165,7 +165,12 @@ export class PrimeAiRuntime {
         selectedModel: async (requestedModel) => {
           const textModels = this.textModels();
           const requested = resolveHostModelId(textModels, requestedModel);
-          if (requested && requested !== automaticModelId) return requested;
+          if (requested) {
+            if (requested !== state.selectedModelId && textModels.some((model) => model.id === requested)) {
+              await this.state.selectModel(requested).catch(() => undefined);
+            }
+            return requested;
+          }
           const selected = resolveHostModelId(textModels, state.selectedModelId);
           return selected || automaticModelId;
         },
