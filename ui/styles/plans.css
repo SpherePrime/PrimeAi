@@ -185,6 +185,32 @@
   border-top: 1px solid var(--pv-line);
 }
 
+#pv-token-topup.is-disabled {
+  grid-template-rows: auto;
+}
+
+.pv-token-disabled {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--pv-accent) 32%, var(--pv-line));
+  background: color-mix(in srgb, var(--pv-accent) 8%, transparent);
+  display: grid;
+  gap: 6px;
+}
+
+.pv-token-disabled strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pv-text);
+}
+
+.pv-token-disabled p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--pv-muted);
+}
+
 .pv-token-controls {
   display: grid;
   gap: 10px;

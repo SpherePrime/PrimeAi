@@ -350,6 +350,12 @@ async function loadTokenTopup(): Promise<void> {
   body.textContent = "Загрузка цен…";
   try {
     const config = await callRaw<UiTokenBillingConfig>("getTokenBillingConfig");
+    const statusEl = document.getElementById("home-token-status");
+    if (statusEl) {
+      statusEl.textContent = config.pricing.enabled === false
+        ? "Продажа API-токенов временно отключена"
+        : "Доступ ко всем моделям без подписки";
+    }
     const widget = buildTokenTopupSection(config, (plan) => {
       checkoutController?.open(plan, config.balance ?? billingCache?.balance ?? 0);
     });

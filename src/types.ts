@@ -47,6 +47,7 @@ export interface TokenDiscountTier {
 }
 
 export interface TokenPricingConfig {
+  enabled?: boolean;
   pricePerMillionRub: number;
   minAmountRub: number;
   maxAmountRub: number;

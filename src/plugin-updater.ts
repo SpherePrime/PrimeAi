@@ -74,7 +74,15 @@ export function compareSemver(left: string, right: string): number {
 }
 
 export function formatUpdateRequiredMessage(currentVersion: string, latestVersion: string): string {
-  return `Доступна новая версия плагина PrimeAI: v${latestVersion} (установлена v${currentVersion}). Обновите плагин, прежде чем продолжить.`;
+  return [
+    `Доступна новая версия плагина PrimeAI: v${latestVersion} (установлена v${currentVersion}). Обновите плагин, прежде чем продолжить.`,
+    "",
+    "Обновление плагина в Astra может появляться с задержкой — это на стороне самой Astra, повлиять на это мы не можем. Подождите или установите обновление прямо сейчас:",
+    "1. Скачайте самый последний релиз из репозитория:",
+    "https://github.com/SpherePrime/PrimeAi/releases",
+    "2. Чтобы плагин из репозитория работал, в настройках Astra → «Конфиденциальность» включите пункт «Разрешить неподписанные плагины и интеграции игр».",
+    "3. Перейдите в «Мастерская» → «Разработка» → «Импорт плагина» → «Выбрать файл», выберите скачанный файл, и плагин установится.",
+  ].join("\n");
 }
 
 function readVersionFromDirectory(directory: string): string {

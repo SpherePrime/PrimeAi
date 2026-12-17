@@ -30,6 +30,7 @@ export interface UiTokenDiscountTier {
 }
 
 export interface UiTokenPricingConfig {
+  enabled?: boolean;
   pricePerMillionRub: number;
   minAmountRub: number;
   maxAmountRub: number;
@@ -268,6 +269,19 @@ export function buildTokenTopupSection(
   const section = document.createElement("section");
   section.id = "pv-token-topup";
   section.setAttribute("aria-label", "Пополнение API-токенов");
+
+  if (pricing.enabled === false) {
+    section.classList.add("is-disabled");
+    const box = document.createElement("div");
+    box.className = "pv-token-disabled";
+    const title = document.createElement("strong");
+    title.textContent = "Продажа API-токенов временно отключена";
+    const desc = document.createElement("p");
+    desc.textContent = "Покупка пакетов токенов сейчас приостановлена. Вы можете пользоваться лимитами подписки или уже купленным балансом.";
+    box.append(title, desc);
+    section.append(box);
+    return section;
+  }
 
   const controls = document.createElement("div");
   controls.className = "pv-token-controls";
