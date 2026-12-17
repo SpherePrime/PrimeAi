@@ -1,10 +1,17 @@
 type Direction = "to_desktop" | "to_plugin";
 
+function formatTransferError(failure: unknown): string {
+  const raw = failure instanceof Error ? failure.message : String(failure ?? "");
+  const cleaned = raw.replace(/^(?:Plugin tool error|Error):\s*/i, "").trim();
+  return cleaned || "Не удалось перевести лимиты";
+}
+
 export function mountLimitTransfer(transfer: (direction: Direction) => Promise<void>) {
   const modal = document.querySelector<HTMLElement>("#transfer-confirmation")!;
   const card = modal.querySelector<HTMLElement>(".pv-modal-card")!;
   const route = modal.querySelector<HTMLElement>("#transfer-route")!;
   const error = modal.querySelector<HTMLElement>("#transfer-error")!;
+  const errorText = modal.querySelector<HTMLElement>("#transfer-error-text")!;
   const close = modal.querySelector<HTMLButtonElement>("#transfer-close")!;
   const cancel = modal.querySelector<HTMLButtonElement>("#transfer-cancel")!;
   const submit = modal.querySelector<HTMLButtonElement>("#transfer-submit")!;
@@ -60,7 +67,7 @@ export function mountLimitTransfer(transfer: (direction: Direction) => Promise<v
       await transfer(direction);
     } catch (failure) {
       error.hidden = false;
-      error.textContent = failure instanceof Error ? failure.message : "Не удалось перевести лимиты";
+      errorText.textContent = formatTransferError(failure);
     } finally {
       submit.disabled = cancel.disabled = close.disabled = false;
       submit.textContent = "Перевести 50%";

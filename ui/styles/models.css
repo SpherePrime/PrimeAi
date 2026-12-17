@@ -111,7 +111,7 @@
   margin: auto;
 }
 
-#transfer-details, #transfer-error {
+#transfer-details {
   margin: 21px 0 24px;
   font-size: 13.5px;
   line-height: 1.45;
@@ -151,8 +151,34 @@
 }
 
 #transfer-error {
-  color: var(--pv-danger);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--pv-danger) 38%, transparent);
+  background: color-mix(in srgb, var(--pv-danger) 11%, transparent);
+  color: color-mix(in srgb, var(--pv-danger) 82%, var(--pv-text));
+  font-size: 13px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+#transfer-error[hidden] {
+  display: none;
+}
+
+#transfer-error svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .transfer-actions {

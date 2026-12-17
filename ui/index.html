@@ -76,7 +76,7 @@
           <div class="actions"><button id="ping-model" class="primary" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Проверить пинг</span></button></div>
           <section class="limit-transfer" aria-labelledby="transfer-title">
             <h2 id="transfer-title">Перевод лимитов</h2>
-            <p id="transfer-note" aria-live="polite">По 50% лимитов на 5 часов и 7 дней. В каждом направлении — один перевод в 48 часов.</p>
+            <p id="transfer-note" aria-live="polite">До 50% лимитов на 5 часов и 7 дней. Один перевод раз в 48 часов.</p>
             <div class="transfer-actions" id="transfer-options">
               <button type="button" class="ghost" id="to-desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>В Prime Desktop</button>
               <button type="button" class="ghost" id="to-plugin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Из Prime Desktop</button>
@@ -199,11 +199,14 @@
           </div>
         </div>
         <div id="transfer-details">
-          <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-8z"/></svg>Половина лимитов тарифа на 5 часов и 7 дней</p>
-          <p id="transfer-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Раз в 48 часов в каждом направлении</p>
+          <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-8z"/></svg>До 50% лимитов тарифа на 5 часов и 7 дней</p>
+          <p id="transfer-next"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Раз в 48 часов (общий лимит на оба направления)</p>
           <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6"/></svg>Баланс API-токенов не изменится</p>
         </div>
-        <p id="transfer-error" role="alert" hidden></p>
+        <div id="transfer-error" role="alert" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3.5h.01"/></svg>
+          <span id="transfer-error-text"></span>
+        </div>
         <div class="transfer-actions">
           <button type="button" class="ghost" id="transfer-cancel">Отмена</button>
           <button type="button" class="ghost" id="transfer-submit">Перевести 50%</button>
