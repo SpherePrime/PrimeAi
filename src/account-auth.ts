@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadAccount, saveAccount } from "./account-storage.js";
 import { openExternalUrl } from "./open-url.js";
 
-const site = "https://vpn.sphereprime.ru";
+const site = "https://sphereprime.ru";
 
 export class AccountAuth {
   private token = "";
