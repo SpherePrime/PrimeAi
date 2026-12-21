@@ -41,6 +41,7 @@ export interface RuntimePublicState {
   videoModelId: string;
   strictModel: boolean;
   conciseResponses: boolean;
+  newYearMode: boolean;
   automaticModelId: string;
   models: Array<Pick<PublicModel, "id" | "name" | "supportsVision" | "locked" | "planLabel" | "tokenMultiplier">>;
   imageModels: Array<Pick<PublicModel, "id" | "name" | "locked" | "planLabel" | "imageGenerationTokens">>;
@@ -502,6 +503,7 @@ export class PrimeAiRuntime {
       videoModelId: selected.videoModelId,
       strictModel: true,
       conciseResponses: selected.conciseResponses,
+      newYearMode: this.client.newYearMode,
       automaticModelId,
       models: this.models
         .filter((model) => model.kind === undefined || model.kind === "text")

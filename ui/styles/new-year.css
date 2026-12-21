@@ -1,0 +1,163 @@
+.winter-globe,
+[data-new-year] .wallet-art {
+  display: none;
+}
+
+[data-new-year] .winter-globe {
+  display: block;
+  position: absolute;
+  width: 35%;
+  max-width: 133px;
+  top: 50%;
+  right: -4%;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 6px 6px #40180340);
+  pointer-events: none;
+}
+
+[data-new-year] .pv-top {
+  padding-top: 34px;
+}
+
+[data-new-year] .pv-grid {
+  inset: -300px 0 0;
+  background: var(--pv-text);
+  opacity: .38;
+  mask:
+    radial-gradient(circle at 21px 57px, #000 1px, transparent 2px) 0 0 / 113px 100px,
+    radial-gradient(circle at 48px 23px, #000 1.5px, transparent 2px) 0 0 / 173px 150px,
+    radial-gradient(circle at 91px 42px, #000 .7px, transparent 1px) 0 0 / 127px 60px;
+  animation: none;
+}
+
+.winter-decor {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  color: #fffaf3;
+}
+
+[data-pv-theme="light"] .winter-decor {
+  color: #886c5c;
+}
+
+[data-new-year][data-pv-theme="light"] .pv-grid {
+  opacity: .16;
+}
+
+.winter-wire {
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  width: 1080px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 28px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='16'%3E%3Cpath d='M0 2Q90 22 180 2' fill='none' stroke='%23716153' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x;
+}
+
+.winter-wire span {
+  position: relative;
+  width: 8px;
+  height: 11px;
+  border-top: 3px solid #554b43;
+  border-radius: 3px 3px 60% 60%;
+  transform-origin: top;
+  background: radial-gradient(ellipse at 38% 36%, white 5%, currentColor 52%, color-mix(in srgb, currentColor 70%, black));
+  box-shadow: 0 2px 6px currentColor, 0 3px 15px 2px currentColor;
+}
+
+.winter-flake {
+  position: absolute;
+  top: -26px;
+  animation: winter-fall linear infinite paused;
+}
+
+.winter-flake svg {
+  display: block;
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-new-year] .pv-grid {
+    animation: winter-snow 19s linear infinite;
+  }
+
+  .winter-flake {
+    animation-play-state: running;
+  }
+
+  .winter-wire span {
+    animation: winter-color 5.76s linear infinite, winter-chase 4.4s ease-in-out infinite;
+  }
+
+  .winter-flake svg {
+    animation: winter-sway var(--sway) ease-in-out infinite alternate;
+  }
+
+  .winter-globe use[href="#glint"] {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: winter-glint 2.6s ease-in-out infinite alternate;
+  }
+
+  .winter-globe use[href="#glint"]:nth-last-child(2) {
+    animation-delay: -2s;
+  }
+
+  [data-new-year] .model-card::after {
+    transform-origin: 50% 0;
+    animation: winter-swing 3.5s ease-in-out infinite alternate;
+  }
+
+  [data-new-year] .model-card:hover::after {
+    animation-duration: 1.7s;
+  }
+
+  .winter-village circle[fill="#ffe6aa"] {
+    animation: winter-glint 2s ease-in-out infinite alternate;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+
+@keyframes winter-fall {
+  from { transform: translateX(-50%) rotate(0deg); }
+  50% { transform: translate(calc(-50% + var(--drift)), calc(50cqh + 26px)) rotate(150deg); }
+  to { transform: translate(-50%, calc(100cqh + 52px)) rotate(300deg); }
+}
+
+@keyframes winter-snow {
+  50% { transform: translate(-8px, 150px); }
+  to { transform: translateY(300px); }
+}
+
+@keyframes winter-color {
+  0%, 100% { color: #ff344d; }
+  16.67% { color: #ffb31e; }
+  33.33% { color: #18e988; }
+  50% { color: #32caff; }
+  66.67% { color: #7466ff; }
+  83.33% { color: #ff4ace; }
+}
+
+@keyframes winter-chase {
+  0%, 100% { filter: brightness(1.75); opacity: 1; }
+  9%, 91% { filter: brightness(1); opacity: .94; }
+  50% { filter: brightness(.88); opacity: .65; }
+}
+
+@keyframes winter-sway {
+  from { transform: translateX(-8px) rotate(-18deg); }
+  to { transform: translateX(8px) rotate(18deg); }
+}
+
+@keyframes winter-glint {
+  from { transform: scale(.65); opacity: .4; }
+  to { transform: scale(1.15); opacity: 1; }
+}
+
+@keyframes winter-swing {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
