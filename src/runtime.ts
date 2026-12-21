@@ -97,7 +97,7 @@ export class PrimeAiRuntime {
       this.limits = limits;
     });
     this.state = new PluginStateStore(join(pluginDirectory, "primeai-state.json"));
-    this.updater = new PluginUpdateChecker(pluginDirectory, updateOptions);
+    this.updater = new PluginUpdateChecker(pluginDirectory, deployment.serverUrl, updateOptions);
     this.billing = new PluginBillingService(this.client, async (limits) => {
       if (limits) {
         this.limits = limits;
@@ -156,7 +156,6 @@ export class PrimeAiRuntime {
     try {
       const updateNotice = await this.updater.getRequiredUpdateMessage(controller.signal);
       if (updateNotice) {
-        this.lastError = updateNotice;
         yield { text: updateNotice };
         return;
       }
@@ -258,7 +257,6 @@ export class PrimeAiRuntime {
   ): Promise<ImageResponse> {
     const updateNotice = await this.updater.getRequiredUpdateMessage(signal).catch(() => null);
     if (updateNotice) {
-      this.lastError = updateNotice;
       return ImageGeneration.refuse("unavailable", updateNotice);
     }
     return generateImageForAstra(request, {
@@ -278,7 +276,6 @@ export class PrimeAiRuntime {
     try {
       const updateNotice = await this.updater.getRequiredUpdateMessage(controller.signal);
       if (updateNotice) {
-        this.lastError = updateNotice;
         throw new UpdateRequiredError(updateNotice);
       }
       return await this.client.search(query, limit, controller.signal);
@@ -297,6 +294,7 @@ export class PrimeAiRuntime {
     try {
       return await this.executeGeneration(kind, input, signal, ctx);
     } catch (error) {
+      if (error instanceof UpdateRequiredError) throw error;
       const userError = toUserFacingError(error);
       this.lastError = userError.message;
       throw userError;
@@ -318,7 +316,6 @@ export class PrimeAiRuntime {
     try {
       const updateNotice = await this.updater.getRequiredUpdateMessage(controller.signal);
       if (updateNotice) {
-        this.lastError = updateNotice;
         throw new UpdateRequiredError(updateNotice);
       }
       const fallbackModel = kind === "image" ? state.imageModelId : state.videoModelId;
@@ -349,6 +346,7 @@ export class PrimeAiRuntime {
         this.openPlansInAstra();
         throw error;
       }
+      if (error instanceof UpdateRequiredError) throw error;
       this.lastError = toUserFacingError(error).message;
       throw error;
     } finally {
