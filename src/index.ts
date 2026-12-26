@@ -3,6 +3,7 @@ import { bindCompletionCancellation, completionSignal } from "./completion-cance
 import { plugin, s, tool, UiContrib, type AiChunk, type AiCompleteRequest } from "astra-plugin-sdk";
 import { PrimeAiRuntime } from "./runtime.js";
 import { primeIconSvg } from "./brand.js";
+import { videoReference } from "./video-reference.js";
 import { createWebSearchTool } from "./web-search-tool.js";
 import { AccountAuth } from "./account-auth.js";
 import { withAccountChat } from "./account-chat.js";
@@ -74,17 +75,20 @@ export const app = plugin({
   tools: {
     primeai_web_search: createWebSearchTool((query, limit) => getRuntime().search(query, limit, AbortSignal.timeout(60_000))),
     primeai_generate_video: tool({
-      description: "Сгенерировать видео по запросу пользователя и вернуть ссылку. Вызывай, когда пользователь просит видеоролик, анимацию или видео. После генерации ОБЯЗАТЕЛЬНО сообщи пользователю отдельной фразой: \"Видео доступно по временной ссылке 15 минут, потом файл автоматически удалится\".",
+      wantsAttachments: true,
+      description: "Сгенерировать видео длительностью до 10 секунд. Перед вызовом обязательно скажи пользователю: «Генерация видео займёт около минуты. Пожалуйста, подождите». Если запрошено больше 10 секунд, сообщи об ограничении и предложи ролик до 10 секунд. Если пользователь просит оживить фото или сохранить персонажа с референса, передай useReference=true и опиши движение. После генерации сообщи: «Видео доступно по временной ссылке 15 минут, потом файл автоматически удалится».",
       input: s.object({
         prompt: s.string().optional().describe("Точное описание видео, которое нужно сгенерировать"),
-        durationSeconds: s.integer().optional().describe("Длительность видео в секундах"),
+        durationSeconds: s.integer({ minimum: 1, maximum: 10 }).optional().describe("Длительность видео от 1 до 10 секунд"),
+        useReference: s.boolean().optional().describe("По умолчанию используется одно фото из текущего сообщения. true — фото обязательно, false — генерация только по тексту."),
         size: s.string().optional().describe("Разрешение видео, например 1280x720"),
       }),
-      run: async ({ prompt, durationSeconds, size }, ctx) => {
+      run: async ({ prompt, durationSeconds, size, useReference }, ctx) => {
         try {
+          const inputReference = videoReference(ctx.attachments ?? [], useReference);
           const result = await getRuntime().generate(
             "video",
-            { prompt: prompt?.trim() || "", durationSeconds, size },
+            { prompt: prompt?.trim() || "", durationSeconds, size, inputReference },
             AbortSignal.timeout(15 * 60_000),
             ctx,
           );

@@ -30,7 +30,7 @@ import { ensurePrimeAiProvidersSelected } from "./provider-setup.js";
 import { PluginBillingService } from "./billing.js";
 import { RouterClient } from "./router-client.js";
 import { PluginStateStore } from "./state.js";
-import type { GenerationKind, GenerationResult, PluginLimitsSnapshot, PublicModel, RouterEvent } from "./types.js";
+import type { GenerationKind, GenerationRequest, GenerationResult, PluginLimitsSnapshot, PublicModel, RouterEvent } from "./types.js";
 import { toUserFacingError, UpdateRequiredError } from "./user-errors.js";
 import { webSearchToolName } from "./web-search.js";
 import type { WebSearchResult } from "./types.js";
@@ -289,7 +289,7 @@ export class PrimeAiRuntime {
 
   async generate(
     kind: GenerationKind,
-    input: { prompt: string; model?: string; n?: number; size?: string; durationSeconds?: number },
+    input: Omit<GenerationRequest, "kind" | "clientId">,
     signal?: AbortSignal,
     ctx?: Pick<PluginContext, "getUserIdentity">,
   ): Promise<GenerationResult> {
@@ -304,7 +304,7 @@ export class PrimeAiRuntime {
 
   private async executeGeneration(
     kind: GenerationKind,
-    input: { prompt: string; model?: string; n?: number; size?: string; durationSeconds?: number },
+    input: Omit<GenerationRequest, "kind" | "clientId">,
     signal?: AbortSignal,
     ctx?: Pick<PluginContext, "getUserIdentity">,
   ): Promise<GenerationResult> {
@@ -328,6 +328,7 @@ export class PrimeAiRuntime {
         n: input.n,
         size: input.size,
         durationSeconds: input.durationSeconds,
+        inputReference: input.inputReference,
         model: model || undefined,
         clientId: await resolveClientId(ctx, this.pluginDirectory),
       }, controller.signal);

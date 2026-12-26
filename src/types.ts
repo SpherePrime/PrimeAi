@@ -131,6 +131,7 @@ export interface GenerationRequest {
   n?: number;
   size?: string;
   durationSeconds?: number;
+  inputReference?: string;
   clientId?: string;
 }
 

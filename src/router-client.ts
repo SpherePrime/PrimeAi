@@ -3,6 +3,7 @@ import { parseSse } from "./sse.js";
 import type {
   BillingPaymentMethod,
   GenerationKind,
+  GenerationRequest,
   GenerationResult,
   ModelTestResult,
   PluginBillingOverview,
@@ -361,7 +362,7 @@ export class RouterClient {
     return { status: payload.status ?? "pending", ...payload };
   }
 
-  async generate(kind: GenerationKind, input: { prompt: string; model?: string; n?: number; size?: string; durationSeconds?: number; clientId?: string }, signal?: AbortSignal): Promise<GenerationResult> {
+  async generate(kind: GenerationKind, input: Omit<GenerationRequest, "kind">, signal?: AbortSignal): Promise<GenerationResult> {
     const timeout = AbortSignal.timeout(generateTimeoutMs);
     const response = await this.request(`${this.serverUrl}/api/plugin/generate`, {
       method: "POST",
