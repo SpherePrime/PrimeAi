@@ -404,12 +404,12 @@ function init() {
   });
 
   checkoutController = createCheckoutController({
-    startPayment: (plan: UiBillingPlan, method: UiPaymentMethod) =>
+    startPayment: (plan: UiBillingPlan, method: UiPaymentMethod, months: number) =>
       callRaw<UiCheckoutState>("billingStart", {
         planId: plan.id,
         planName: plan.name,
         method,
-        ...(plan.id === "tokens" ? { amountRub: plan.priceMonthly } : {}),
+        ...(plan.id === "tokens" ? { amountRub: plan.priceMonthly } : { months }),
       }),
     pollState: () => callRaw<UiCheckoutState>("billingState"),
     cancelPayment: () => callRaw("billingCancel"),

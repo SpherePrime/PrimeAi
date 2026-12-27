@@ -65,6 +65,7 @@ export class PluginBillingService {
     planId: string,
     planName: string,
     method: BillingPaymentMethod,
+    months = 1,
   ): Promise<PluginBillingCheckoutView> {
     const flow = ++this.flow;
     this.stopPolling();
@@ -84,7 +85,7 @@ export class PluginBillingService {
     };
 
     try {
-      const created = await this.client.createBillingCheckout(planId, method);
+      const created = await this.client.createBillingCheckout(planId, method, months);
       if (flow !== this.flow) return this.checkoutSnapshot();
 
       if (created.status === "success") {

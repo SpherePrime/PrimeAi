@@ -1,19 +1,8 @@
 import { formatTokenAmount } from "./limits-view";
+import type { PluginBillingPlan } from "../src/types";
+import { formatPlanPrice, formatRub, renderPlanPrice } from "./plan-price";
 
-export interface UiBillingPlan {
-  id: string;
-  name: string;
-  priceMonthly: number;
-  recommended: boolean;
-  requestsPer5h: number;
-  tokensPer5h: number;
-  requestsPerWeek: number;
-  tokensPerWeek: number;
-  monthlyEnabled: boolean;
-  requestsPerMonth: number;
-  tokensPerMonth: number;
-  cacheTokenWeightPercent: number;
-}
+export type UiBillingPlan = PluginBillingPlan;
 
 export interface UiBillingBasePlan {
   id: string;
@@ -83,11 +72,6 @@ function formatRelativeWindowSpec(
     return `В ${num} ${word} больше ${refName}`;
   }
   return "Повышенный лимит";
-}
-
-function formatRub(amount: number): string {
-  const n = Number(amount) || 0;
-  return Number.isInteger(n) ? `${n.toLocaleString("ru-RU")} ₽` : `${n.toFixed(2)} ₽`;
 }
 
 function formatWindowSpec(tokens: number, requests: number): string {
@@ -515,11 +499,10 @@ export function renderPlansView(
 
     const priceEl = document.createElement("div");
     priceEl.className = "pv-plan-price";
-    const priceNum = document.createElement("b");
-    priceNum.textContent = formatRub(plan.priceMonthly);
+    renderPlanPrice(priceEl, formatPlanPrice(plan));
     const pricePeriod = document.createElement("span");
     pricePeriod.textContent = "/ 30 дн";
-    priceEl.append(priceNum, pricePeriod);
+    priceEl.append(pricePeriod);
 
     const specs = document.createElement("ul");
     specs.className = "pv-plan-specs";
@@ -547,7 +530,7 @@ export function renderPlansView(
     btn.type = "button";
     btn.className = "pv-plan-btn";
     const btnText = document.createElement("span");
-    btnText.textContent = isCurrent ? "Продлить на 30 дн" : "Выбрать тариф";
+    btnText.textContent = isCurrent ? "Продлить подписку" : "Выбрать тариф";
     const btnArrow = document.createElement("span");
     btnArrow.textContent = "→";
     btn.append(btnText, btnArrow);

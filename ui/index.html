@@ -286,9 +286,10 @@
           <h2 id="checkout-title">Оплата подписки</h2>
           <button id="checkout-close" class="pv-icon-close" type="button" aria-label="Закрыть">✕</button>
         </div>
-        <div class="pv-checkout-summary">
+        <div id="checkout-terms" role="radiogroup" aria-label="Срок подписки" hidden></div>
+        <div class="pv-checkout-summary" aria-live="polite">
           <span id="checkout-plan">—</span>
-          <b id="checkout-amount">0 ₽</b>
+          <div id="checkout-amount"><b>0 ₽</b></div>
         </div>
         <div id="checkout-body"></div>
       </div>

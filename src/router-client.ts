@@ -157,6 +157,7 @@ export class RouterClient {
   async createBillingCheckout(
     planId: string,
     method: BillingPaymentMethod,
+    months = 1,
   ): Promise<{
     status: "pending" | "success";
     orderId: string;
@@ -173,7 +174,7 @@ export class RouterClient {
     const response = await this.request(`${this.serverUrl}/api/plugin/billing/checkout`, {
       method: "POST",
       headers: { "content-type": "application/json", ...vpnHeaders },
-      body: JSON.stringify({ planId, method }),
+      body: JSON.stringify({ planId, method, months }),
       signal: timeout,
     });
     const payload = await response.json().catch(() => ({})) as { error?: string } & Record<string, unknown>;

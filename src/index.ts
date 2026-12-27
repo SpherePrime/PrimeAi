@@ -138,7 +138,9 @@ export const app = plugin({
         if (planId === "tokens" && Number.isFinite(amountRub) && amountRub > 0) {
           return getRuntime().billing.startTokenCheckout(amountRub, planName, normalizedMethod);
         }
-        return getRuntime().billing.startCheckout(planId, planName, normalizedMethod);
+        const months = Number(data.months ?? 1);
+        if (![1, 3, 6, 12].includes(months)) throw new Error("Недоступный срок подписки");
+        return getRuntime().billing.startCheckout(planId, planName, normalizedMethod, months);
       },
       billingState: () => getRuntime().billing.checkoutSnapshot(),
       billingCancel: () => getRuntime().billing.cancelCheckout(),

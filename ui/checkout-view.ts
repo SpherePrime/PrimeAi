@@ -1,3 +1,6 @@
+import type { PluginBillingTerm } from "../src/types";
+import { checkoutTerms, formatTermPrice, renderTermOptions } from "./checkout-terms";
+import { formatRub, renderPlanPrice } from "./plan-price";
 import type { UiBillingPlan } from "./plans-view";
 
 export type UiPaymentMethod = "sbp" | "crypto" | "balance";
@@ -18,7 +21,7 @@ export interface UiCheckoutState {
 }
 
 export interface CheckoutControllerDeps {
-  startPayment: (plan: UiBillingPlan, method: UiPaymentMethod) => Promise<UiCheckoutState>;
+  startPayment: (plan: UiBillingPlan, method: UiPaymentMethod, months: number) => Promise<UiCheckoutState>;
   pollState: () => Promise<UiCheckoutState>;
   cancelPayment: () => Promise<unknown>;
   openLink: () => Promise<unknown>;
@@ -82,6 +85,9 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
   const closeBtn = document.querySelector<HTMLButtonElement>("#checkout-close")!;
   const scrim = modal.querySelector<HTMLElement>(".pv-modal-scrim")!;
 
+  const termsEl = document.querySelector<HTMLElement>("#checkout-terms")!;
+  let terms: PluginBillingTerm[] = [];
+  let selectedTerm: PluginBillingTerm;
   let currentPlan: UiBillingPlan | null = null;
   let currentBalance = 0;
   let pollTimer = 0;
@@ -102,26 +108,42 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
     void deps.cancelPayment().catch(() => {});
   }
 
-  function formatRub(amount: number): string {
-    return Number.isInteger(amount) ? `${amount.toLocaleString("ru-RU")} ₽` : `${amount.toFixed(2)} ₽`;
-  }
-
   function setSummary(planTitle: string, amount: number): void {
     const left = document.createElement("div");
     left.className = "pv-checkout-summary-left";
     const kicker = document.createElement("span");
     kicker.className = "pv-checkout-summary-kicker";
-    kicker.textContent = currentPlan?.id === "tokens" ? "API-токены" : "Подписка · 30 дней";
+    const tokens = currentPlan?.id === "tokens";
+    kicker.textContent = tokens ? "API-токены" : `Подписка · ${selectedTerm.months} мес.`;
     const name = document.createElement("span");
     name.textContent = planTitle;
     left.append(kicker, name);
     planEl.replaceChildren(left);
-    amountEl.textContent = formatRub(amount);
+    const price = formatTermPrice(currentPlan ?? { priceMonthly: amount }, selectedTerm, amount);
+    renderPlanPrice(amountEl, price);
+    if (price.monthly) {
+      const monthly = document.createElement("small");
+      monthly.textContent = `${price.monthly} / мес.`;
+      left.append(monthly);
+    }
+    if (price.savings) {
+      const savings = document.createElement("small");
+      savings.className = "pv-term-savings";
+      savings.textContent = `Экономия ${price.savings}`;
+      left.append(savings);
+    }
   }
 
   function renderMethodPicker(plan: UiBillingPlan, balance: number): void {
     titleEl.textContent = "Способ оплаты";
-    setSummary(plan.name, plan.priceMonthly);
+    const { amount } = selectedTerm;
+    setSummary(plan.name, amount);
+    if (termsEl.hidden && terms.length > 1) {
+      renderTermOptions(termsEl, terms, selectedTerm, term => {
+        selectedTerm = term;
+        renderMethodPicker(plan, balance);
+      });
+    }
 
     const methods = document.createElement("div");
     methods.className = "pv-pay-methods";
@@ -163,7 +185,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       methods.append(btn);
     };
 
-    const tooCheapForCashera = plan.priceMonthly < 10;
+    const tooCheapForCashera = amount < 10;
     addOption(
       "sbp",
       "СБП · Быстрый платёж",
@@ -176,8 +198,8 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       tooCheapForCashera ? "Доступно от 10 ₽" : "USDT, TON, BTC и др. по счёту",
       tooCheapForCashera,
     );
-    const enoughBalance = balance >= plan.priceMonthly;
-    const shortfall = Math.max(0, plan.priceMonthly - balance);
+    const enoughBalance = balance >= amount;
+    const shortfall = Math.max(0, amount - balance);
     addOption(
       "balance",
       `С баланса аккаунта (${formatRub(balance)})`,
@@ -196,15 +218,16 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       return;
     }
 
-    const renderKey = `${state.step}|${state.orderId}|${state.qrCodeDataUrl ?? ""}|${state.paymentUrl ?? ""}|${state.errorMessage ?? ""}`;
+    const renderKey = `${state.step}|${state.amount}|${state.orderId}|${state.qrCodeDataUrl ?? ""}|${state.paymentUrl ?? ""}|${state.errorMessage ?? ""}`;
     if (state.step === "pending" && renderKey === lastRenderKey) {
       return;
     }
     lastRenderKey = renderKey;
 
+    termsEl.hidden = true;
     setSummary(
       state.planName || currentPlan?.name || "Подписка",
-      state.amount || currentPlan?.priceMonthly || 0,
+      state.amount || selectedTerm.amount,
     );
 
     if (state.step === "loading") {
@@ -339,7 +362,7 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       planId: plan.id,
       planName: plan.name,
       method,
-      amount: plan.priceMonthly,
+      amount: selectedTerm.amount,
       orderId: "",
       paymentUrl: null,
       qrCodeDataUrl: null,
@@ -348,25 +371,28 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       expiresAt: null,
     });
 
+    const term = selectedTerm;
     try {
-      const started = await deps.startPayment(plan, method);
+      const started = await deps.startPayment(plan, method, term.months);
+      if (modal.hidden || selectedTerm !== term || currentPlan !== plan) return;
       renderCheckoutState(started);
       if (started.step === "loading" || started.step === "pending") {
         pollTimer = window.setInterval(() => {
           void deps.pollState().then((next) => {
-            if (modal.hidden) return;
+            if (modal.hidden || selectedTerm !== term || currentPlan !== plan) return;
             renderCheckoutState(next);
           }).catch(() => {});
         }, 2000);
       }
     } catch (error) {
+      if (modal.hidden || selectedTerm !== term || currentPlan !== plan) return;
       renderCheckoutState({
         active: true,
         step: "error",
         planId: plan.id,
         planName: plan.name,
         method,
-        amount: plan.priceMonthly,
+        amount: selectedTerm.amount,
         orderId: "",
         paymentUrl: null,
         qrCodeDataUrl: null,
@@ -385,6 +411,9 @@ export function createCheckoutController(deps: CheckoutControllerDeps) {
       stopPoll();
       lastRenderKey = "";
       currentPlan = plan;
+      terms = checkoutTerms(plan);
+      selectedTerm = terms[0];
+      termsEl.hidden = true;
       currentBalance = balance;
       modal.hidden = false;
       renderMethodPicker(plan, balance);
