@@ -69,7 +69,7 @@ export async function* completeForAstra(
     systemPrompt: request.systemPrompt ?? undefined,
     conciseResponses: dependencies.conciseResponses,
     temperature: request.temperature ?? undefined,
-    maxTokens: request.maxTokens || undefined,
+    maxTokens: Number.isSafeInteger(request.maxTokens) && request.maxTokens > 0 ? request.maxTokens : undefined,
     reasoningEffort: request.reasoningEffort === "max" ? "xhigh" : request.reasoningEffort?.trim() || undefined,
     showReasoning,
     strictModel: selectedModel === automaticModelId ? false : strict,
