@@ -5,7 +5,7 @@
     "": {
       "name": "dwertyfa-prime-ai",
       "dependencies": {
-        "astra-plugin-sdk": "^0.7.4",
+        "astra-plugin-sdk": "^0.7.5",
       },
       "devDependencies": {
         "@types/node": "^20.0.0",
@@ -175,7 +175,7 @@
 
     "assertion-error": ["assertion-error@2.0.1", "", {}, "sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA=="],
 
-    "astra-plugin-sdk": ["astra-plugin-sdk@0.7.4", "", { "dependencies": { "@grpc/grpc-js": "^1.10.0", "@grpc/proto-loader": "^0.7.0" } }, "sha512-fR8Ai8gQtg8155WsoquzKGvLYBqzK8D87IfHnYxU5adS1fZiPRcHq8hsCCZvfej+u20gjMYPxj01VlgTLE6Muw=="],
+    "astra-plugin-sdk": ["astra-plugin-sdk@0.7.5", "", { "dependencies": { "@grpc/grpc-js": "^1.10.0", "@grpc/proto-loader": "^0.7.0" } }, "sha512-o3n27+JT9v9ua9JYThb/pCTzVdE0WQyE3gJ/mRVCK0N9iVkVySS26TXTDM9jA7bG9l70PDmq8RsB/rkXf1fTew=="],
 
     "cac": ["cac@6.7.14", "", {}, "sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ=="],
 

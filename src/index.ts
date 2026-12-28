@@ -64,6 +64,7 @@ function renderVideoAssets(assets: Array<{ url?: string; base64?: string; conten
 export const app = plugin({
   id: "dwertyfa-prime-ai",
   ai: {
+    maxTokensZeroIsDefault: true,
     models: () => getRuntime().aiModelList(),
     complete: (request, context) => completeWithGuards(request, context.pluginId || "dwertyfa-prime-ai"),
   },

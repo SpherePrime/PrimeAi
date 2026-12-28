@@ -12,6 +12,8 @@ export interface PublicModel {
   routeCount: number;
   kind?: ModelKind;
   supportsVision?: boolean;
+  maxOutputTokens?: number;
+  reasoningEfforts?: string[];
   generationLimit?: { hours: number; requests: number };
   locked?: boolean;
   planLabel?: string | null;

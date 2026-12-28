@@ -20,16 +20,16 @@ export interface AiBridgeDependencies {
 function tools(request: AiCompleteRequest): RouterCompletionRequest["tools"] | undefined {
   if (!request.tools || request.tools.length === 0) return undefined;
   return request.tools.map((tool) => {
-    let parameters: Record<string, unknown> = {};
+    let parameters: unknown;
     try {
-      const parsed = JSON.parse(tool.parametersJson);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        parameters = parsed as Record<string, unknown>;
-      }
-    } catch {
-      parameters = {};
+      parameters = JSON.parse(tool.parametersJson);
+    } catch (cause) {
+      throw new Error(`Некорректная JSON-схема инструмента ${tool.name}`, { cause });
     }
-    return { name: tool.name, description: tool.description, parameters };
+    if (!parameters || typeof parameters !== "object" || Array.isArray(parameters)) {
+      throw new Error(`Схема инструмента ${tool.name} должна быть объектом`);
+    }
+    return { name: tool.name, description: tool.description, parameters: parameters as Record<string, unknown> };
   });
 }
 
@@ -69,8 +69,8 @@ export async function* completeForAstra(
     systemPrompt: request.systemPrompt ?? undefined,
     conciseResponses: dependencies.conciseResponses,
     temperature: request.temperature ?? undefined,
-    maxTokens: Number.isFinite(request.maxTokens) && request.maxTokens > 0 ? Math.floor(request.maxTokens) || undefined : undefined,
-    reasoningEffort: request.reasoningEffort?.trim() || undefined,
+    maxTokens: request.maxTokens || undefined,
+    reasoningEffort: request.reasoningEffort === "max" ? "xhigh" : request.reasoningEffort?.trim() || undefined,
     showReasoning,
     strictModel: selectedModel === automaticModelId ? false : strict,
   };

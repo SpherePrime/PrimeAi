@@ -13,6 +13,7 @@ import {
   type ImageResponse,
   type PluginContext,
 } from "astra-plugin-sdk";
+import { modelHints } from "./model-hints.js";
 import { completeForAstra } from "./ai-bridge.js";
 import { addAutomaticModel, automaticModelHostId, automaticModelId } from "./automatic-model.js";
 import { resolveClientId } from "./client-identity.js";
@@ -217,9 +218,7 @@ export class PrimeAiRuntime {
       return {
         id: hostModelId(model),
         name: displayName,
-        hints: {
-          acceptsImages: model.supportsVision === true,
-        },
+        hints: modelHints(model),
       };
     });
     if (models.length === 0) {
