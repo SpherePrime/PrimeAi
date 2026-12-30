@@ -12,6 +12,8 @@ export interface PublicModel {
   routeCount: number;
   kind?: ModelKind;
   supportsVision?: boolean;
+  maxOutputTokens?: number;
+  reasoningEfforts?: string[];
   generationLimit?: { hours: number; requests: number };
   locked?: boolean;
   planLabel?: string | null;
@@ -60,10 +62,21 @@ export interface PluginTokenBillingConfig {
   balance: number;
 }
 
+export interface PluginBillingTerm {
+  months: number;
+  discountPercent: number;
+  amount: number;
+  originalAmount: number;
+  monthlyAmount: number;
+}
+
 export interface PluginBillingPlan {
   id: string;
   name: string;
   priceMonthly: number;
+  originalPriceMonthly?: number;
+  discountPercent?: number;
+  terms?: PluginBillingTerm[];
   recommended: boolean;
   requestsPer5h: number;
   tokensPer5h: number;

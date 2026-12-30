@@ -8,6 +8,7 @@ import { ModelPicker, type ModelOption } from "./model-picker";
 import { swapText } from "./motion";
 import { buildTokenTopupSection, renderPlansView, type UiBillingOverview, type UiBillingPlan, type UiTokenBillingConfig } from "./plans-view";
 import { watchTheme } from "./theme";
+import { setWinterDecor } from "./winter-decor";
 
 interface AstraBridge {
   callBackend(method: string, params: Record<string, unknown>): Promise<unknown>;
@@ -32,6 +33,7 @@ interface PingResult {
 }
 
 interface UiState {
+  newYearMode: boolean;
   selectedModelId: string;
   imageModelId: string;
   videoModelId: string;
@@ -175,6 +177,7 @@ function formatPing(state: UiState): string {
 }
 
 function render(state: UiState): void {
+  setWinterDecor(state.newYearMode === true);
   stateCache = state;
   const {
     status,
@@ -401,12 +404,12 @@ function init() {
   });
 
   checkoutController = createCheckoutController({
-    startPayment: (plan: UiBillingPlan, method: UiPaymentMethod) =>
+    startPayment: (plan: UiBillingPlan, method: UiPaymentMethod, months: number) =>
       callRaw<UiCheckoutState>("billingStart", {
         planId: plan.id,
         planName: plan.name,
         method,
-        ...(plan.id === "tokens" ? { amountRub: plan.priceMonthly } : {}),
+        ...(plan.id === "tokens" ? { amountRub: plan.priceMonthly } : { months }),
       }),
     pollState: () => callRaw<UiCheckoutState>("billingState"),
     cancelPayment: () => callRaw("billingCancel"),

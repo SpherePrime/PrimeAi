@@ -88,18 +88,22 @@ export class RouterClient {
     return payload as WebSearchResult;
   }
 
+  newYearMode = false;
+
   async listModels(signal?: AbortSignal): Promise<PublicModel[]> {
     const timeout = AbortSignal.timeout(15_000);
     const response = await this.request(`${this.serverUrl}/api/plugin/models`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: "no-store" });
     if (!response.ok) throw new Error(`PrimeAI models request failed: ${response.status}`);
-    const payload = await response.json() as { models?: unknown };
+    const payload = await response.json() as { models?: unknown; newYearMode?: unknown };
     if (!Array.isArray(payload.models)) throw new Error("Invalid PrimeAI models response");
-    return payload.models.filter((model): model is PublicModel => {
+    const models = payload.models.filter((model): model is PublicModel => {
       if (!model || typeof model !== "object") return false;
       const value = model as Record<string, unknown>;
       return typeof value.id === "string" && typeof value.name === "string" && typeof value.routeCount === "number"
         && (typeof value.kind !== "string" || validKinds.has(value.kind));
     });
+    this.newYearMode = payload.newYearMode === true;
+    return models;
   }
 
   private async vpnHeaders(): Promise<Record<string, string>> {
@@ -154,6 +158,7 @@ export class RouterClient {
   async createBillingCheckout(
     planId: string,
     method: BillingPaymentMethod,
+    months = 1,
   ): Promise<{
     status: "pending" | "success";
     orderId: string;
@@ -170,7 +175,7 @@ export class RouterClient {
     const response = await this.request(`${this.serverUrl}/api/plugin/billing/checkout`, {
       method: "POST",
       headers: { "content-type": "application/json", ...vpnHeaders },
-      body: JSON.stringify({ planId, method }),
+      body: JSON.stringify({ planId, method, months }),
       signal: timeout,
     });
     const payload = await response.json().catch(() => ({})) as { error?: string } & Record<string, unknown>;
