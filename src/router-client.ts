@@ -18,6 +18,8 @@ import { MaintenanceModeError } from "./user-errors.js";
 import { isTransientConnectionError } from "./connection-retry.js";
 import { CompletionError } from "./completion-error.js";
 import { PluginLimitExceededError, PluginPlanRequiredError, type LimitWindowKind } from "./limit-error.js";
+import type { AstraSession } from "./astra-session.js";
+import { responseError } from "./steam-policy.js";
 import { SessionToken } from "./session-token.js";
 
 type FetchFunction = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -51,11 +53,13 @@ export class RouterClient {
     private readonly accountToken?: () => Promise<string>,
     private readonly deadlines: { completionTimeoutMs?: number; idleTimeoutMs?: number } = {},
     private readonly onLimits?: (limits: PluginLimitsSnapshot) => void,
+    private readonly astra?: AstraSession,
   ) {
     this.sessionToken = new SessionToken(serverUrl, fetchRequest, accountToken);
   }
 
   private async request(url: string, options: RequestInit, retryUnauthorized = true): Promise<Response> {
+    if (this.astra) return this.astra.request(url, options);
     await this.accountToken?.();
     const token = this.accountToken ? await this.sessionToken.get() : this.pluginToken || await this.sessionToken.get();
     if (options.signal?.aborted) throw options.signal.reason;
@@ -565,7 +569,10 @@ export class RouterClient {
       throw new CompletionError("INVALID_RESPONSE", false);
     }
     for await (const event of parseSse(response.body, { signal, idleTimeoutMs: this.deadlines.idleTimeoutMs })) {
-      if (event.type === "error") throw new CompletionError(event.code, event.retryable, event.detail);
+      if (event.type === "error") {
+        if (this.astra) throw responseError(event);
+        throw new CompletionError(event.code, event.retryable, event.detail);
+      }
       yield event;
       if (event.type === "done") return;
     }

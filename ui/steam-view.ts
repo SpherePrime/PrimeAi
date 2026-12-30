@@ -1,0 +1,165 @@
+import { renderSteamLimits, type SteamLimits } from "./steam-limits";
+
+interface Model { id: string; name: string }
+interface SteamState {
+  distribution: "steam";
+  hasIdentity: boolean;
+  linked: boolean;
+  limits: SteamLimits | null;
+  models: Model[];
+  imageModels: Model[];
+  videoModels: Model[];
+  selectedModelId: string;
+  imageModelId: string;
+  videoModelId: string;
+  automaticModelId: string;
+  conciseResponses: boolean;
+  error?: string;
+}
+
+type Bridge = (method: string, params?: Record<string, unknown>) => Promise<SteamState>;
+
+export function formatCode(value: string) {
+  const code = value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 8);
+  return code.length > 4 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+}
+
+export function mountSteam(root: HTMLElement, locale: string | undefined, call: Bridge) {
+  const ru = (locale ?? navigator.language).startsWith("ru");
+  document.documentElement.lang = ru ? "ru" : "en";
+  root.removeAttribute("role");
+  root.removeAttribute("id");
+  root.className = "pv steam";
+  root.innerHTML = `
+    <div class="pv-backdrop" aria-hidden="true"><div class="pv-grid"></div><div class="pv-glow pv-glow-a"></div></div>
+    <header class="pv-top">
+      <div class="pv-brand"><svg class="pv-mark" viewBox="0 0 36 36" aria-hidden="true"><g transform="translate(8 2) skewX(-20)"><rect y="7" width="7" height="22" rx="2"/><rect x="11" width="7" height="32" rx="2"/><rect x="22" y="7" width="7" height="22" rx="2"/></g></svg><span class="pv-word"><b>Prime</b>AI</span></div>
+      <button class="ghost" id="sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg>${ru ? "Обновить" : "Refresh"}</button>
+    </header>
+    <p id="notice" role="status"></p>
+    <section id="identity" hidden><h1>${ru ? "Войдите в Astra" : "Sign in to Astra"}</h1>${ru ? "После входа нажмите «Обновить»." : "Once signed in, press Refresh."}</section>
+    <div id="access" hidden>
+      <h1>${ru ? "Доступные запросы" : "Available requests"}</h1>
+      <div id="windows"></div>
+      <section class="steam-account">
+        <div><h2>${ru ? "Аккаунт PrimeAI" : "PrimeAI account"}</h2><span id="connection"></span></div>
+        <form>
+          <label for="code">${ru ? "Одноразовый код" : "One-time code"}</label>
+          <div><input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" aria-describedby="notice" />
+          <button class="primary">${ru ? "Подключить" : "Connect"}</button></div>
+        </form>
+        <button id="disconnect" class="ghost" hidden>${ru ? "Отключить" : "Disconnect"}</button>
+      </section>
+      <section id="settings">
+        <h2>${ru ? "Модели" : "Models"}</h2>
+        <div class="steam-models">
+          <label>${ru ? "Чат" : "Chat"}<select id="chat"></select></label>
+          <label>${ru ? "Изображения" : "Images"}<select id="image"></select></label>
+          <label>${ru ? "Видео" : "Video"}<select id="video"></select></label>
+        </div>
+        <label class="steam-concise"><input type="checkbox" />${ru ? "Краткие ответы" : "Concise responses"}</label>
+      </section>
+    </div>`;
+
+  const notice = root.querySelector<HTMLElement>("#notice")!;
+  const form = root.querySelector("form")!;
+  const code = root.querySelector<HTMLInputElement>("#code")!;
+  const disconnect = root.querySelector<HTMLButtonElement>("#disconnect")!;
+  const connection = root.querySelector<HTMLElement>("#connection")!;
+  const access = root.querySelector<HTMLElement>("#access")!;
+  const identity = root.querySelector<HTMLElement>("#identity")!;
+  const concise = root.querySelector<HTMLInputElement>('[type="checkbox"]')!;
+  const pickers = [
+    { id: "chat", command: "selectModel", list: "models", selected: "selectedModelId" },
+    { id: "image", command: "selectImageModel", list: "imageModels", selected: "imageModelId" },
+    { id: "video", command: "selectVideoModel", list: "videoModels", selected: "videoModelId" },
+  ] as const;
+
+  function render(state: SteamState) {
+    access.hidden = !state.hasIdentity;
+    identity.hidden = state.hasIdentity;
+    if (!state.hasIdentity || state.linked) code.value = "";
+    if (!state.hasIdentity) return;
+    form.hidden = state.linked;
+    disconnect.hidden = !state.linked;
+    connection.dataset.linked = String(state.linked);
+    connection.textContent = state.linked ? (ru ? "Подключён" : "Connected") : (ru ? "Бесплатный доступ" : "Free access");
+    renderSteamLimits(root.querySelector("#windows")!, state.limits, ru);
+    for (const picker of pickers) {
+      const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
+      const models = state[picker.list] ?? [];
+      select.parentElement!.hidden = !models.length;
+      const auto = picker.id === "chat" ? state.automaticModelId : "";
+      const options = models.filter(model => model.id !== auto).map(model => new Option(model.name, model.id));
+      select.replaceChildren(new Option(ru ? "Автоматически" : "Automatic", auto), ...options);
+      select.value = models.some(model => model.id === state[picker.selected]) ? state[picker.selected] : auto;
+    }
+    concise.checked = state.conciseResponses;
+    root.querySelector<HTMLElement>("#settings")!.hidden = !pickers.some(picker => state[picker.list]?.length);
+  }
+
+  function message(text: string, failed = false) {
+    notice.textContent = text;
+    notice.classList.toggle("failed", failed);
+  }
+
+  let busy = false;
+  async function run(method: string, params = {}, success = "") {
+    if (busy) return;
+    busy = true;
+    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>("button, input, select");
+    controls.forEach(control => { control.disabled = true; });
+    message(ru ? "Загрузка…" : "Loading…");
+    try {
+      const state = await call(method, params);
+      if (state?.distribution !== "steam" || typeof state.hasIdentity !== "boolean" || typeof state.linked !== "boolean") {
+        throw new Error("Invalid state");
+      }
+      render(state);
+      if (!state.hasIdentity) message("");
+      else if (method === "astra.link" && !state.linked) {
+        const invalid = state.error === "Код неверен или истёк." || state.error === "The code is invalid or expired." || state.error === "Код недействителен или срок его действия истёк.";
+        if (invalid) message(ru ? "Код недействителен или срок его действия истёк." : "The code is invalid or expired.", true);
+        else message(ru ? "Не удалось подключить аккаунт. Повторите попытку." : "Could not connect. Try again.", true);
+      } else if (state.error || (method === "astra.unlink" && state.linked)) {
+        message(ru ? "Не удалось выполнить действие. Повторите попытку." : "Action failed. Please try again.", true);
+      } else message(success);
+    } catch {
+      code.value = "";
+      access.hidden = identity.hidden = true;
+      message(ru ? "Нет связи с PrimeAI. Нажмите «Обновить»." : "Cannot reach PrimeAI. Press Refresh to retry.", true);
+    } finally {
+      controls.forEach(control => { control.disabled = false; });
+      busy = false;
+    }
+  }
+
+  code.oninput = () => {
+    const cursor = formatCode(code.value.slice(0, code.selectionStart ?? code.value.length)).length;
+    code.value = formatCode(code.value);
+    code.setSelectionRange(cursor, cursor);
+    message("");
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (code.value.length !== 9) {
+      message(ru ? "Введите код в формате XXXX-XXXX." : "Enter the code in XXXX-XXXX format.", true);
+      code.focus();
+      return;
+    }
+    void run("astra.link", { code: code.value }, ru ? "Аккаунт успешно привязан." : "Account connected.");
+    code.value = "";
+  };
+  disconnect.onclick = () => void run("astra.unlink", {}, ru ? "Аккаунт отключён." : "Account disconnected.");
+  root.querySelector<HTMLButtonElement>("#sync")!.onclick = () => void run("astra.refresh", {}, ru ? "Данные обновлены." : "Updated.");
+  concise.onchange = () => void run("setConciseResponses", { enabled: concise.checked });
+  for (const picker of pickers) {
+    const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
+    select.onchange = () => void run(picker.command, { modelId: select.value });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) code.value = "";
+    else void run("astra.refresh");
+  });
+  void run("astra.refresh");
+}

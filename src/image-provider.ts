@@ -30,7 +30,8 @@ const aspectRatioSizes: Record<string, string> = {
 };
 
 export interface ImageProviderDependencies {
-  isSignedIn(): Promise<boolean>;
+  isSignedIn?(): Promise<boolean>;
+  mapError?(error: unknown): ImageResponse;
   selectedImageModel(): Promise<string>;
   generate(
     input: { prompt: string; model?: string; size?: string; n?: number },
@@ -161,7 +162,7 @@ export async function generateImageForAstra(
   if (!prompt) {
     return ImageGeneration.refuse("refused", "Image prompt is empty.");
   }
-  if (!(await dependencies.isSignedIn())) {
+  if (dependencies.isSignedIn && !(await dependencies.isSignedIn())) {
     return ImageGeneration.refuse("not_configured", "Sign in with Google on the PrimeAI plugin page.");
   }
   const timeout = AbortSignal.timeout(imageTimeoutMs);
@@ -185,6 +186,6 @@ export async function generateImageForAstra(
     }
     return ImageGeneration.drawn(bytes, { mimeType });
   } catch (error) {
-    return mapImageGenerationError(error);
+    return (dependencies.mapError ?? mapImageGenerationError)(error);
   }
 }

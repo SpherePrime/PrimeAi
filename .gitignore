@@ -18,3 +18,5 @@ astra-setup.json
 tests/
 CHATS.md
 AGENTS.md
+primeai-steam-state.json*
+primeai-astra-*.bin*

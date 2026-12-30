@@ -21,9 +21,12 @@
     (function () {
       var bridge = window.astra;
       if (!bridge) return;
-      function handleEvent(event, payload) {
+      async function handleEvent(event, payload) {
         if (event === "open_primeai_plans" || (payload && payload.openPlans)) {
-          if (typeof bridge.navigateTo === "function") {
+          const mode = await bridge.callBackend("getDistribution", {}).then(function (raw) {
+            return typeof raw === "string" ? JSON.parse(raw) : raw;
+          }).catch(function () { return null; });
+          if (mode && mode.distribution === "website" && typeof bridge.navigateTo === "function") {
             try { bridge.navigateTo("plugin:dwertyfa-prime-ai:primeai-settings"); } catch (e) {}
           }
         }

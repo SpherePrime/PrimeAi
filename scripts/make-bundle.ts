@@ -17,11 +17,7 @@ const included = [
   "ui/app.js",
   "ui/index.html",
   "ui/navigator.html",
-  "ui/main.ts",
-  "ui/model-picker.ts",
   "ui/styles.css",
-  "ui/theme.ts",
-  "ui/motion.ts",
   ...readdirSync(join(root, "ui/styles")).filter(name => name.endsWith(".css")).map(name => `ui/styles/${name}`),
 ];
 
@@ -51,14 +47,17 @@ files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 const sortedIncluded = files.map((file) => file.path);
 
 const permissions = {
+  receive_attachments: {
+    reason: "Sends one image attached to the current message to the video provider as a reference",
+  },
   read_user_identity: {
-    reason: "Counts generation limits using Astra's per-plugin anonymous identity instead of device identifiers",
+    reason: "Uses the Astra account pseudonym for session access, linking and usage limits",
   },
   request_settings_change: {
     reason: "Switches Astra's chat and image providers to PrimeAI after your confirmation",
   },
   push_to_ui: {
-    reason: "Opens the PrimeAI subscription page in Astra automatically when usage limits are exhausted",
+    reason: "Notifies the settings page about usage limits",
   },
 };
 

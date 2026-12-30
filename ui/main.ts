@@ -8,6 +8,7 @@ import { ModelPicker, type ModelOption } from "./model-picker";
 import { swapText } from "./motion";
 import { buildTokenTopupSection, renderPlansView, type UiBillingOverview, type UiBillingPlan, type UiTokenBillingConfig } from "./plans-view";
 import { watchTheme } from "./theme";
+import { mountSteam } from "./steam-view";
 import { setWinterDecor } from "./winter-decor";
 
 interface AstraBridge {
@@ -384,8 +385,7 @@ function closeLockedModelModal(): void {
   if (modal) modal.hidden = true;
 }
 
-function init() {
-  watchTheme();
+function mountWebsite() {
   chatPicker = new ModelPicker(document.querySelector<HTMLElement>("#chat-picker")!, {
     onSelect: (modelId, modelName) => { void run("selectModel", { modelId }, `Выбрана модель: ${modelName}`); },
     onLockedClick: openLockedModelModal,
@@ -514,6 +514,33 @@ function init() {
       syncPendingNavigation();
     }
   }, 5_000);
+}
+
+async function start() {
+  const startup = document.getElementById("startup")!;
+  const website = document.querySelector<HTMLTemplateElement>("#website")!;
+  startup.textContent = "PrimeAI…";
+  const mode = await callRaw<{ distribution: string; locale?: string }>("getDistribution").catch(() => null);
+  if (mode?.distribution === "website") {
+    startup.remove();
+    website.replaceWith(website.content);
+    mountWebsite();
+  } else if (mode?.distribution === "steam") {
+    website.remove();
+    mountSteam(startup, mode.locale, callRaw);
+  } else {
+    const ru = navigator.language.startsWith("ru");
+    const retry = document.createElement("button");
+    retry.className = "ghost";
+    retry.textContent = ru ? "Повторить" : "Try again";
+    retry.onclick = start;
+    startup.replaceChildren(ru ? "Не удалось запустить PrimeAI." : "Could not start PrimeAI.", retry);
+  }
+}
+
+function init() {
+  watchTheme();
+  void start();
 }
 
 if (document.readyState === "loading") {
