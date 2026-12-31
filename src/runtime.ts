@@ -19,6 +19,7 @@ import { addAutomaticModel, automaticModelHostId, automaticModelId } from "./aut
 import { resolveClientId } from "./client-identity.js";
 import { loadDeployment } from "./deployment.js";
 import { hostModelId, hostModelIdFor, resolveHostModelId } from "./host-model-id.js";
+import { editModelId } from "./image-edit.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import {
   formatLimitChatNotice,
@@ -256,11 +257,10 @@ export class PrimeAiRuntime {
   ): Promise<ImageResponse> {
     const updateNotice = await this.updater.getRequiredUpdateMessage(signal).catch(() => null);
     if (updateNotice) {
-      return ImageGeneration.refuse("unavailable", updateNotice);
+      return ImageGeneration.refuse(request.inputImages.length ? "refused" : "unavailable", updateNotice);
     }
     return generateImageForAstra(request, {
       isSignedIn: async () => (await this.account.state()).signedIn,
-      selectedImageModel: async () => (await this.state.load()).imageModelId,
       generate: (input, innerSignal) => this.executeGeneration("image", input, innerSignal, ctx),
       signal,
     });
@@ -318,14 +318,18 @@ export class PrimeAiRuntime {
         throw new UpdateRequiredError(updateNotice);
       }
       const fallbackModel = kind === "image" ? state.imageModelId : state.videoModelId;
-      const requestedModel = input.model?.trim() || fallbackModel.trim();
-      const model = resolveHostModelId(this.generationModels(kind), requestedModel);
+      const editing = kind === "image" && !!input.inputImages?.length;
+      if (editing && !this.models.length) await this.refreshModels();
+      const model = editing
+        ? editModelId(this.models, input.model, fallbackModel)
+        : resolveHostModelId(this.generationModels(kind), input.model?.trim() || fallbackModel.trim());
       const result = await this.client.generate(kind, {
         prompt: input.prompt,
         n: input.n,
         size: input.size,
         durationSeconds: input.durationSeconds,
         inputReference: input.inputReference,
+        inputImages: input.inputImages,
         model: model || undefined,
         clientId: await resolveClientId(ctx, this.pluginDirectory),
       }, controller.signal);

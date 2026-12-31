@@ -12,6 +12,7 @@ export interface PublicModel {
   routeCount: number;
   kind?: ModelKind;
   supportsVision?: boolean;
+  acceptsInputImages?: boolean;
   maxOutputTokens?: number;
   reasoningEfforts?: string[];
   generationLimit?: { hours: number; requests: number };
@@ -145,6 +146,7 @@ export interface GenerationRequest {
   size?: string;
   durationSeconds?: number;
   inputReference?: string;
+  inputImages?: string[];
   clientId?: string;
 }
 

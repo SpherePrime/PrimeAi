@@ -5,6 +5,7 @@ import { AstraSession } from "./astra-session.js";
 import { addAutomaticModel, automaticModelId } from "./automatic-model.js";
 import { loadDeployment } from "./deployment.js";
 import { hostModelId, hostModelIdFor, resolveHostModelId } from "./host-model-id.js";
+import { editModelId } from "./image-edit.js";
 import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import { modelHints } from "./model-hints.js";
 import { RouterClient } from "./router-client.js";
@@ -165,7 +166,6 @@ export class SteamRuntime {
 
   generateImage(request: ImageRequest) {
     return generateImageForAstra(request, {
-      selectedImageModel: async () => "",
       generate: (input, signal) => this.generate("image", input, signal),
       mapError: error => {
         const failure = steamError(error, this.distribution.locale);
@@ -180,7 +180,9 @@ export class SteamRuntime {
     const settings = await this.settings.load();
     const options = available(await this.models(client), kind);
     const fallback = kind === "image" ? settings.imageModelId : settings.videoModelId;
-    const model = input.model ? resolveHostModelId(options, input.model) : selected(options, fallback);
+    const model = kind === "image" && input.inputImages?.length
+      ? editModelId(options, input.model, fallback)
+      : input.model ? resolveHostModelId(options, input.model) : selected(options, fallback);
     if (!options.length || (model && !selected(options, model))) throw new SteamError("unavailable");
     return client.generate(kind, { ...input, model: model || undefined, clientId: session.accountId }, AbortSignal.any([signal, this.shutdownController.signal]));
   }

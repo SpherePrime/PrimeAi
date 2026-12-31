@@ -44,7 +44,7 @@ const unsafeLabel = /https?:|www\.|\.[a-zа-я]{2,}(?:\b|$)|[<>@\r\n]|promo|offe
 
 export function steamModels(models: PublicModel[]): PublicModel[] {
   return models.filter(model => !model.locked && !unsafeLabel.test(model.name) && !unsafeLabel.test(model.id))
-    .map(({ id, name, kind, supportsVision, maxOutputTokens, reasoningEfforts, routeCount }) => ({ id, name, kind, supportsVision, maxOutputTokens, reasoningEfforts, routeCount }));
+    .map(({ id, name, kind, supportsVision, acceptsInputImages, maxOutputTokens, reasoningEfforts, routeCount }) => ({ id, name, kind, supportsVision, acceptsInputImages, maxOutputTokens, reasoningEfforts, routeCount }));
 }
 
 function limitWindow(value: PluginLimitWindowSnapshot) {

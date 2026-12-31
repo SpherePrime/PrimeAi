@@ -48,7 +48,7 @@ const sortedIncluded = files.map((file) => file.path);
 
 const permissions = {
   receive_attachments: {
-    reason: "Sends one image attached to the current message to the video provider as a reference",
+    reason: "Sends attached images for editing or one reference photo for video generation",
   },
   read_user_identity: {
     reason: "Uses the Astra account pseudonym for session access, linking and usage limits",

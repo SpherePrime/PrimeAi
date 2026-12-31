@@ -1,7 +1,7 @@
 [plugin]
 id = "dwertyfa-prime-ai"
 name = "PrimeAI"
-version = "0.2.40"
+version = "0.2.41"
 description = "AI chat and image generation for Astra."
 author = "dwertyfa x Lil KALINOV"
 license = "MIT"
@@ -20,7 +20,7 @@ tools = true
 ui_contributions = true
 
 [permissions]
-receive_attachments = { reason = "Sends one image attached to the current message to the video provider as a reference" }
+receive_attachments = { reason = "Sends attached images for editing or one reference photo for video generation" }
 read_user_identity = { reason = "Uses the Astra account pseudonym for session access, linking and usage limits" }
 request_settings_change = { reason = "Switches Astra's chat and image providers to PrimeAI after your confirmation" }
 push_to_ui = { reason = "Notifies the settings page about usage limits" }

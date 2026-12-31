@@ -5,6 +5,7 @@ import {
   type ImageRequest,
   type ImageResponse,
 } from "astra-plugin-sdk";
+import { canEdit, defaultEditor, encodeEditImages, ImageEditError } from "./image-edit.js";
 import { CompletionError } from "./completion-error.js";
 import { isTransientConnectionError } from "./connection-retry.js";
 import { hostModelId, hostModelIdFor } from "./host-model-id.js";
@@ -32,9 +33,8 @@ const aspectRatioSizes: Record<string, string> = {
 export interface ImageProviderDependencies {
   isSignedIn?(): Promise<boolean>;
   mapError?(error: unknown): ImageResponse;
-  selectedImageModel(): Promise<string>;
   generate(
-    input: { prompt: string; model?: string; size?: string; n?: number },
+    input: { prompt: string; model?: string; size?: string; n?: number; inputImages?: string[] },
     signal: AbortSignal,
   ): Promise<GenerationResult>;
   fetchRequest?: FetchFunction;
@@ -59,10 +59,11 @@ export function toImageModelList(models: PublicModel[], selectedImageModelId: st
     return {
       id: hostModelId(model),
       name: tag ? `${model.name} (${tag})` : model.name,
-      acceptsInputImages: false,
+      acceptsInputImages: canEdit(model),
     };
   });
-  const selectedHostId = hostModelIdFor(sourceModels, selectedImageModelId);
+  const editor = defaultEditor(sourceModels, selectedImageModelId);
+  const selectedHostId = hostModelIdFor(sourceModels, editor?.id ?? selectedImageModelId);
   const defaultModel = imageModels.some((model) => model.id === selectedHostId)
     ? selectedHostId
     : (imageModels[0]?.id ?? "");
@@ -158,22 +159,24 @@ export async function generateImageForAstra(
   request: ImageRequest,
   dependencies: ImageProviderDependencies,
 ): Promise<ImageResponse> {
+  const editing = request.inputImages.length > 0;
   const prompt = request.prompt.trim();
   if (!prompt) {
     return ImageGeneration.refuse("refused", "Image prompt is empty.");
   }
   if (dependencies.isSignedIn && !(await dependencies.isSignedIn())) {
-    return ImageGeneration.refuse("not_configured", "Sign in with Google on the PrimeAI plugin page.");
+    return ImageGeneration.refuse(editing ? "refused" : "not_configured", "Sign in with Google on the PrimeAI plugin page.");
   }
   const timeout = AbortSignal.timeout(imageTimeoutMs);
   const signal = dependencies.signal ? AbortSignal.any([dependencies.signal, timeout]) : timeout;
   const fetchRequest = dependencies.fetchRequest ?? fetch;
   try {
-    const selectedModel = request.model.trim() || (await dependencies.selectedImageModel()).trim();
+    const inputImages = editing ? encodeEditImages(request.inputImages) : undefined;
     const result = await dependencies.generate(
       {
         prompt,
-        model: selectedModel || undefined,
+        model: request.model.trim() || undefined,
+        inputImages,
         size: aspectRatioToSize(request.aspectRatio),
         n: 1,
       },
@@ -182,10 +185,12 @@ export async function generateImageForAstra(
     const bytes = await extractImageBytes(result, fetchRequest, signal);
     const mimeType = ImageGeneration.mimeTypeOf(bytes);
     if (!mimeType || bytes.length === 0) {
-      return ImageGeneration.refuse("unavailable", "Provider returned an unsupported image format.");
+      return ImageGeneration.refuse(editing ? "refused" : "unavailable", "Provider returned an unsupported image format.");
     }
     return ImageGeneration.drawn(bytes, { mimeType });
   } catch (error) {
-    return (dependencies.mapError ?? mapImageGenerationError)(error);
+    if (error instanceof ImageEditError) return ImageGeneration.refuse("refused", error.message);
+    const response = (dependencies.mapError ?? mapImageGenerationError)(error);
+    return editing ? ImageGeneration.refuse("refused", response.errorMessage || "Image editing failed.") : response;
   }
 }
