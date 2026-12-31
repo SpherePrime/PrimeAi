@@ -64,7 +64,15 @@ export class SteamRuntime {
       const connection = await this.connection();
       session = connection.session;
       const { client } = connection;
-      if (command === "link") await session.link(String(params.code ?? "").trim().toUpperCase());
+      let linkError: SteamError | undefined;
+      if (command === "link") {
+        try {
+          await session.link(String(params.code ?? "").trim().toUpperCase());
+        } catch (error) {
+          if (!(error instanceof SteamError) || error.kind !== "code") throw error;
+          linkError = steamError(error, this.distribution.locale);
+        }
+      }
       if (command === "unlink") await session.unlink();
       const models = await this.models(client);
       const text = available(models, "text");
@@ -83,11 +91,12 @@ export class SteamRuntime {
       const limits = steamLimits(await client.getLimits(this.shutdownController.signal));
       await session.check();
       const label = ({ id, name }: PublicModel) => ({ id, name });
-      return { ...this.distribution, hasIdentity: true, statusKnown: true, linked: session.linked, limits, automaticModelId,
+      const state = { ...this.distribution, hasIdentity: true, statusKnown: true, linked: session.linked, limits, automaticModelId,
         models: text.map(label), imageModels: images.map(label), videoModels: videos.map(label),
         selectedModelId: selected(text, settings.selectedModelId, automaticModelId),
         imageModelId: selected(images, settings.imageModelId), videoModelId: selected(videos, settings.videoModelId),
         conciseResponses: settings.conciseResponses };
+      return linkError ? { ...state, errorKind: linkError.kind, error: linkError.message } : state;
     } catch (error) {
       const identityError = await session?.check().catch(reason => steamError(reason, this.distribution.locale));
       const failure = identityError ?? steamError(error, this.distribution.locale);

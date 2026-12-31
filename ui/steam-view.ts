@@ -42,15 +42,6 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     <div id="access" hidden>
       <h1>${ru ? "Лимиты использования" : "Usage limits"}</h1>
       <div id="windows"></div>
-      <section class="steam-account">
-        <div><h2>${ru ? "Аккаунт PrimeAI" : "PrimeAI account"}</h2><span id="connection"></span></div>
-        <form>
-          <label for="code">${ru ? "Одноразовый код" : "One-time code"}</label>
-          <div><input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" aria-describedby="notice" />
-          <button class="primary">${ru ? "Подключить" : "Connect"}</button></div>
-        </form>
-        <button id="disconnect" class="ghost" hidden>${ru ? "Отключить" : "Disconnect"}</button>
-      </section>
       <section id="settings">
         <h2>${ru ? "Модели" : "Models"}</h2>
         <div class="steam-models">
@@ -60,9 +51,23 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
         </div>
         <label class="steam-concise"><input type="checkbox" />${ru ? "Краткие ответы" : "Concise responses"}</label>
       </section>
+      <details class="steam-link" hidden>
+        <summary>${ru ? "Привязать аккаунт PrimeAI" : "Link PrimeAI account"}<span>${ru ? "Необязательно" : "Optional"}</span></summary>
+        <form>
+          <label for="code">${ru ? "Одноразовый код" : "One-time code"}</label>
+          <div><input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" aria-describedby="notice" />
+          <button class="primary">${ru ? "Привязать" : "Link account"}</button></div>
+        </form>
+      </details>
+      <section class="steam-account" hidden>
+        <div><h2>${ru ? "Аккаунт PrimeAI" : "PrimeAI account"}</h2><span id="connection"></span></div>
+        <button id="disconnect" class="ghost" hidden>${ru ? "Отвязать" : "Unlink"}</button>
+      </section>
     </div>`;
 
   const notice = root.querySelector<HTMLElement>("#notice")!;
+  const optionalLink = root.querySelector("details")!;
+  const account = root.querySelector<HTMLElement>(".steam-account")!;
   const form = root.querySelector("form")!;
   const code = root.querySelector<HTMLInputElement>("#code")!;
   const disconnect = root.querySelector<HTMLButtonElement>("#disconnect")!;
@@ -79,14 +84,18 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
   function render(state: SteamState) {
     access.hidden = !state.hasIdentity;
     identity.hidden = state.hasIdentity;
-    if (!state.hasIdentity || state.linked) code.value = "";
-    if (!state.hasIdentity) return;
     const status = linkStatus(state);
-    form.hidden = status !== "disconnected";
+    optionalLink.hidden = !state.hasIdentity || status !== "disconnected";
+    if (optionalLink.hidden) {
+      optionalLink.open = false;
+      code.value = "";
+    }
+    if (!state.hasIdentity) return;
+    account.hidden = !optionalLink.hidden;
     disconnect.hidden = status !== "connected";
     connection.dataset.status = status;
     connection.textContent = status === "unknown" ? (ru ? "Статус неизвестен" : "Status unknown") :
-      status === "connected" ? (ru ? "Подключён" : "Connected") : (ru ? "Не подключён" : "Not connected");
+      status === "connected" ? (ru ? "Привязан" : "Linked") : "";
     renderSteamLimits(root.querySelector("#windows")!, state.limits, ru);
     for (const picker of pickers) {
       const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
@@ -113,14 +122,15 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
       return;
     }
     render(state);
+    if (method === "astra.link" && !optionalLink.hidden) optionalLink.open = true;
     if (!state.hasIdentity) message("");
     else if (state.errorKind || state.error || state.statusKnown === false) message(steamErrorText(state.errorKind, ru), true);
     else if (method === "astra.link") {
-      if (state.linked) message(ru ? "Аккаунт успешно привязан." : "Account connected.");
-      else message(ru ? "Не удалось подключить аккаунт. Повторите попытку." : "Could not connect. Try again.", true);
+      if (state.linked) message(ru ? "Аккаунт успешно привязан." : "Account linked.");
+      else message(ru ? "Не удалось привязать аккаунт. Повторите попытку." : "Could not link the account. Try again.", true);
     } else if (method === "astra.unlink") {
-      if (!state.linked) message(ru ? "Аккаунт отключён." : "Account disconnected.");
-      else message(ru ? "Не удалось отключить аккаунт. Повторите попытку." : "Could not disconnect. Try again.", true);
+      if (!state.linked) message(ru ? "Аккаунт отвязан." : "Account unlinked.");
+      else message(ru ? "Не удалось отвязать аккаунт. Повторите попытку." : "Could not unlink the account. Try again.", true);
     } else if (method === "refresh") message(ru ? "Данные обновлены." : "Updated.");
     else message("");
   }
@@ -148,6 +158,9 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     }
   }
 
+  optionalLink.ontoggle = () => {
+    if (!optionalLink.open) code.value = "";
+  };
   code.oninput = () => {
     const cursor = formatCode(code.value.slice(0, code.selectionStart ?? code.value.length)).length;
     code.value = formatCode(code.value);

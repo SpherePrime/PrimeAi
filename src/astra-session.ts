@@ -23,9 +23,11 @@ export class AstraSession {
   }
 
   static async identity(ctx: Pick<PluginContext, "getUserIdentity">): Promise<string> {
-    const accountId = await ctx.getUserIdentity().then(identity => identity.accountId, () => "");
-    if (typeof accountId !== "string" || !accountId.trim()) throw new SteamError("identity");
-    return accountId.trim();
+    const identity = await ctx.getUserIdentity().catch(() => null);
+    if (identity?.signedIn !== true || identity.authorized !== true || typeof identity.accountId !== "string" || !identity.accountId.trim()) {
+      throw new SteamError("identity");
+    }
+    return identity.accountId.trim();
   }
 
   async check(): Promise<void> {
