@@ -1,21 +1,19 @@
 import { renderSteamLimits, type SteamLimits } from "./steam-limits";
-
+import { createSteamPicker, type SteamModel } from "./steam-picker";
 import { linkStatus, russianLocale, steamErrorText, type SteamStatus } from "./steam-status";
 
-interface Model { id: string; name: string }
 interface SteamState extends SteamStatus {
   distribution: "steam";
   locale?: string;
   hasIdentity: boolean;
   limits: SteamLimits | null;
-  models: Model[];
-  imageModels: Model[];
-  videoModels: Model[];
+  models: SteamModel[];
+  imageModels: SteamModel[];
+  videoModels: SteamModel[];
   selectedModelId: string;
   imageModelId: string;
   videoModelId: string;
   automaticModelId: string;
-  conciseResponses: boolean;
 }
 
 type Bridge = (method: string, params?: Record<string, unknown>) => Promise<SteamState>;
@@ -45,11 +43,10 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
       <section id="settings">
         <h2>${ru ? "Модели" : "Models"}</h2>
         <div class="steam-models">
-          <label>${ru ? "Чат" : "Chat"}<select id="chat"></select></label>
-          <label>${ru ? "Изображения" : "Images"}<select id="image"></select></label>
-          <label>${ru ? "Видео" : "Video"}<select id="video"></select></label>
+          <div><span id="chat-label">${ru ? "Чат" : "Chat"}</span><button id="chat"></button></div>
+          <div><span id="image-label">${ru ? "Изображения" : "Images"}</span><button id="image"></button></div>
+          <div><span id="video-label">${ru ? "Видео" : "Video"}</span><button id="video"></button></div>
         </div>
-        <label class="steam-concise"><input type="checkbox" />${ru ? "Краткие ответы" : "Concise responses"}</label>
       </section>
       <details class="steam-link" hidden>
         <summary>${ru ? "Привязать аккаунт PrimeAI" : "Link PrimeAI account"}<span>${ru ? "Необязательно" : "Optional"}</span></summary>
@@ -74,12 +71,16 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
   const connection = root.querySelector<HTMLElement>("#connection")!;
   const access = root.querySelector<HTMLElement>("#access")!;
   const identity = root.querySelector<HTMLElement>("#identity")!;
-  const concise = root.querySelector<HTMLInputElement>('[type="checkbox"]')!;
-  const pickers = [
+  const fields = [
     { id: "chat", command: "selectModel", list: "models", selected: "selectedModelId" },
     { id: "image", command: "selectImageModel", list: "imageModels", selected: "imageModelId" },
     { id: "video", command: "selectVideoModel", list: "videoModels", selected: "videoModelId" },
   ] as const;
+  const pickers = fields.map(field => ({
+    ...field,
+    ...createSteamPicker(root.querySelector(`#${field.id}`)!.parentElement!, ru ? "Автоматически" : "Automatic",
+      modelId => run(field.command, { modelId })),
+  }));
 
   function render(state: SteamState) {
     access.hidden = !state.hasIdentity;
@@ -98,15 +99,8 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
       status === "connected" ? (ru ? "Привязан" : "Linked") : "";
     renderSteamLimits(root.querySelector("#windows")!, state.limits, ru);
     for (const picker of pickers) {
-      const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
-      const models = state[picker.list] ?? [];
-      select.parentElement!.hidden = !models.length;
-      const auto = picker.id === "chat" ? state.automaticModelId : "";
-      const options = models.filter(model => model.id !== auto).map(model => new Option(model.name, model.id));
-      select.replaceChildren(new Option(ru ? "Автоматически" : "Automatic", auto), ...options);
-      select.value = models.some(model => model.id === state[picker.selected]) ? state[picker.selected] : auto;
+      picker.update(state[picker.list] ?? [], state[picker.selected], picker.id === "chat" ? state.automaticModelId : "");
     }
-    concise.checked = state.conciseResponses;
     root.querySelector<HTMLElement>("#settings")!.hidden = !pickers.some(picker => state[picker.list]?.length);
   }
 
@@ -139,7 +133,8 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
   async function run(method: string, params = {}, manualRefresh = false) {
     if (busy) return;
     busy = true;
-    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>("button, input, select");
+    for (const picker of pickers) picker.close();
+    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement>("button, input");
     controls.forEach(control => { control.disabled = true; });
     message(ru ? "Загрузка…" : "Loading…");
     try {
@@ -179,11 +174,6 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
   };
   disconnect.onclick = () => void run("astra.unlink");
   root.querySelector<HTMLButtonElement>("#sync")!.onclick = () => void run("astra.refresh", {}, true);
-  concise.onchange = () => void run("setConciseResponses", { enabled: concise.checked });
-  for (const picker of pickers) {
-    const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
-    select.onchange = () => void run(picker.command, { modelId: select.value });
-  }
   function onVisibilityChange() {
     if (document.hidden) code.value = "";
     else void run("astra.refresh");

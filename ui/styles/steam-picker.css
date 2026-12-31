@@ -1,0 +1,72 @@
+.steam-models > div { min-width: 0; }
+.steam-models span { font-size: 13px; font-weight: 500; color: var(--secondary); }
+.steam-models button {
+  display: block;
+  width: 100%;
+  position: relative;
+  margin-top: 6px;
+  padding: 0 36px 0 13px;
+  height: 42px;
+  border: 1px solid var(--pv-line-strong);
+  border-radius: 12px;
+  background: var(--pv-surface);
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: background .15s, border-color .15s;
+}
+.steam-models button:hover { background: var(--pv-surface-2); }
+.steam-models button::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: 15px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--secondary);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+.steam-models [aria-expanded="true"] { border-color: var(--pv-accent); }
+.steam-models [aria-expanded="true"]::after { top: 18px; transform: rotate(225deg); border-color: var(--pv-accent); }
+.steam-menu {
+  position: fixed;
+  z-index: 20;
+  padding: 5px;
+  background: var(--pv-surface);
+  border: 1px solid var(--pv-line-strong);
+  box-shadow: 0 12px 40px #0003, 0 3px 12px #0002;
+  border-radius: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--pv-line-strong) transparent;
+  scroll-padding: 5px;
+}
+.steam-menu [role="option"] {
+  position: relative;
+  cursor: pointer;
+  padding: 10px 31px 10px 11px;
+  line-height: 1.3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  border-radius: 9px;
+}
+.steam-menu .active, .steam-menu [role="option"]:hover { background: var(--pv-surface-2); }
+.steam-menu [aria-selected="true"] {
+  background: var(--pv-accent-soft);
+  font-weight: 650;
+}
+.steam-menu [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 15px;
+  top: calc(50% - 7px);
+  width: 7px;
+  height: 12px;
+  border: solid var(--pv-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
