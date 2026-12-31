@@ -9,11 +9,9 @@ import { generateImageForAstra, toImageModelList } from "./image-provider.js";
 import { modelHints } from "./model-hints.js";
 import { RouterClient } from "./router-client.js";
 import { PluginStateStore } from "./state.js";
-import { locale, SteamError, steamError, steamLimits, steamModels } from "./steam-policy.js";
+import { hostLocale, SteamError, steamError, steamLimits, steamModels } from "./steam-policy.js";
 import type { GenerationKind, GenerationRequest, ModelKind, PublicModel } from "./types.js";
 import { webSearchToolName } from "./web-search.js";
-
-const distribution = { distribution: "steam", locale } as const;
 
 function available(models: PublicModel[], kind: ModelKind) {
   return models.filter(model => (model.kind ?? "text") === kind);
@@ -34,6 +32,10 @@ export class SteamRuntime {
     this.serverUrl = loadDeployment(directory).serverUrl;
   }
 
+  get distribution() {
+    return { distribution: "steam", locale: hostLocale(this.ctx.language) } as const;
+  }
+
   shutdown() {
     this.shutdownController.abort();
     this.accounts.clear();
@@ -52,7 +54,7 @@ export class SteamRuntime {
 
   private async models(client: RouterClient) {
     const models = addAutomaticModel(steamModels(await client.listModels(this.shutdownController.signal)));
-    if (locale === "intl" && models[0]?.id === automaticModelId) models[0].name = "Automatic (best latency)";
+    if (this.distribution.locale === "intl" && models[0]?.id === automaticModelId) models[0].name = "Automatic (best latency)";
     return models;
   }
 
@@ -81,16 +83,18 @@ export class SteamRuntime {
       const limits = steamLimits(await client.getLimits(this.shutdownController.signal));
       await session.check();
       const label = ({ id, name }: PublicModel) => ({ id, name });
-      return { ...distribution, hasIdentity: true, linked: session.linked, limits, automaticModelId,
+      return { ...this.distribution, hasIdentity: true, statusKnown: true, linked: session.linked, limits, automaticModelId,
         models: text.map(label), imageModels: images.map(label), videoModels: videos.map(label),
         selectedModelId: selected(text, settings.selectedModelId, automaticModelId),
         imageModelId: selected(images, settings.imageModelId), videoModelId: selected(videos, settings.videoModelId),
         conciseResponses: settings.conciseResponses };
     } catch (error) {
-      const failure = steamError(error);
+      const identityError = await session?.check().catch(reason => steamError(reason, this.distribution.locale));
+      const failure = identityError ?? steamError(error, this.distribution.locale);
       const hasIdentity = failure.kind !== "identity";
-      return { ...distribution, hasIdentity, linked: hasIdentity && failure.kind !== "changed" && !!session?.linked,
-        limits: null, models: [], imageModels: [], videoModels: [], error: failure.message };
+      const statusKnown = hasIdentity && failure.kind !== "changed" && !!session?.statusKnown;
+      return { ...this.distribution, hasIdentity, statusKnown, linked: statusKnown && !!session?.linked,
+        limits: null, models: [], imageModels: [], videoModels: [], errorKind: failure.kind, error: failure.message };
     }
   }
 
@@ -103,7 +107,7 @@ export class SteamRuntime {
         defaultModel: hostModelIdFor(text, selected(text, state.selectedModelId, text[0]?.id)),
         providerHints: { acceptsImages: text.some(model => model.supportsVision === true) } };
     } catch (error) {
-      throw steamError(error);
+      throw steamError(error, this.distribution.locale);
     }
   }
 
@@ -113,7 +117,7 @@ export class SteamRuntime {
       const state = await this.settings.load();
       return toImageModelList(await this.models(client), state.imageModelId);
     } catch (error) {
-      throw steamError(error);
+      throw steamError(error, this.distribution.locale);
     }
   }
 
@@ -137,7 +141,7 @@ export class SteamRuntime {
         webSearchToolName: webSearchToolName(pluginId),
       });
     } catch (error) {
-      if (!signal?.aborted && !this.shutdownController.signal.aborted) yield { text: steamError(error).message };
+      if (!signal?.aborted && !this.shutdownController.signal.aborted) yield { text: steamError(error, this.distribution.locale).message };
     }
   }
 
@@ -146,7 +150,7 @@ export class SteamRuntime {
       const { client } = await this.connection();
       return await client.search(query, limit, this.shutdownController.signal);
     } catch (error) {
-      throw steamError(error);
+      throw steamError(error, this.distribution.locale);
     }
   }
 
@@ -155,7 +159,7 @@ export class SteamRuntime {
       selectedImageModel: async () => "",
       generate: (input, signal) => this.generate("image", input, signal),
       mapError: error => {
-        const failure = steamError(error);
+        const failure = steamError(error, this.distribution.locale);
         const limited = failure.kind === "requests" || failure.kind === "usage";
         return ImageGeneration.refuse(limited ? "rate_limited" : "unavailable", failure.message);
       },
@@ -176,7 +180,7 @@ export class SteamRuntime {
 export function steamCalls(runtime: () => SteamRuntime) {
   const call = (command: string) => async (params: unknown) => JSON.stringify(await runtime().state(command, params as Record<string, unknown>));
   return {
-    getDistribution: () => distribution,
+    getDistribution: () => runtime().distribution,
     "astra.refresh": call("refresh"),
     "astra.link": call("link"),
     "astra.unlink": call("unlink"),

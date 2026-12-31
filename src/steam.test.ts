@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 let directory: string;
 let host: Harness;
 let failure: Response | undefined;
+let sessionFailure: Response | undefined;
 let revoked = false;
 let switchOnModels = false;
 let rejectBearerOnce = false;
@@ -14,10 +15,10 @@ const calls: { path: string; body: Record<string, string>; bearer: string | null
 const window = { usedRequests: 1, limitRequests: 5, usedTokens: 3, limitTokens: 50, percent: 20, resetAt: null, resetInSeconds: 20, planName: "Google" };
 const model = { name: "Example", id: "model", routeCount: 1, tokenMultiplier: 3, planLabel: "Google" };
 
-async function start(accountId = "alice") {
+async function start(accountId = "alice", language = "ru") {
   vi.resetModules();
   const { app } = await import("./index.js");
-  host = Harness.create(app);
+  host = Harness.create(app).withLanguage(language);
   host.host.userIdentity = { signedIn: true, authorized: true, accountId, installId: "never-send" };
   await host.start();
 }
@@ -28,6 +29,7 @@ beforeEach(async () => {
   vi.stubEnv("ASTRA_DISTRIBUTION", "steam");
   vi.stubEnv("ASTRA_EDITION", "ru");
   calls.length = 0;
+  sessionFailure = undefined;
   revoked = false;
   switchOnModels = false;
   rejectBearerOnce = false;
@@ -36,11 +38,15 @@ beforeEach(async () => {
     const path = new URL(url).pathname.replace("/api/plugin/", "");
     const body = JSON.parse(String(init.body || "{}"));
     calls.push({ path, body, bearer: new Headers(init.headers).get("authorization") });
+    if (sessionFailure && path === "astra/session") return sessionFailure.clone();
     if (rejectBearerOnce && path === "limits") {
       rejectBearerOnce = false;
       return Response.json({}, { status: 401 });
     }
-    if (switchOnModels && path === "models") host.host.userIdentity.accountId = "bob";
+    if (switchOnModels && path === "models") {
+      host.host.userIdentity.accountId = "bob";
+      if (failure) throw new Error("offline");
+    }
     if (failure && path !== "models" && (!path.startsWith("astra/") || path === "astra/link")) return failure.clone();
     if (revoked && path === "astra/session" && body.refreshToken) return Response.json({}, { status: 401 });
     if (path === "astra/unlink") return Response.json({ ok: true });
@@ -146,6 +152,13 @@ it("does not mix identities during a request", async () => {
   expect(calls.some(c => c.path === "limits")).toBe(false);
 });
 
+it("does not present a stale link after switching accounts during a network failure", async () => {
+  expect((await ui("astra.link", { code: "ABCD-EFGH" })).linked).toBe(true);
+  switchOnModels = true;
+  failure = Response.error();
+  expect(await ui()).toMatchObject({ errorKind: "changed", statusKnown: false, linked: false });
+}, 15000);
+
 it("falls back to guest on refresh rejection and deletes the credential", async () => {
   await ui("astra.link", { code: "ABCD-EFGH" });
   await host.shutdown();
@@ -159,10 +172,48 @@ it("falls back to guest on refresh rejection and deletes the credential", async 
   expect(calls.filter(c => c.body.refreshToken)).toHaveLength(1);
 }, 15000);
 
+it("reports unknown status on failed session creation and retries without losing a valid link", async () => {
+  expect((await ui("astra.link", { code: "ABCD-EFGH" })).linked).toBe(true);
+  await host.shutdown();
+  await start();
+  sessionFailure = Response.json({ error: "Google" }, { status: 404 });
+  expect(await ui()).toMatchObject({ statusKnown: false, errorKind: "connection" });
+  sessionFailure = Response.json({}, { status: 429 });
+  expect(await ui()).toMatchObject({ statusKnown: false, errorKind: "retry" });
+  sessionFailure = undefined;
+  failure = Response.json({}, { status: 503 });
+  expect(await ui()).toMatchObject({ statusKnown: true, linked: true, errorKind: "connection" });
+  failure = undefined;
+  expect(await ui()).toMatchObject({ linked: true, limits: { weekly: { percent: 20 } } });
+}, 20000);
+
+it("distinguishes link throttling from exhaustion and invalid codes", async () => {
+  await ui();
+  failure = Response.json({}, { status: 429 });
+  expect(await ui("astra.link", { code: "ABCD-EFGH" })).toMatchObject({ errorKind: "retry", statusKnown: true });
+  failure = Response.json({}, { status: 400 });
+  expect(await ui("astra.link", { code: "ABCD-EFGH" })).toMatchObject({ errorKind: "code" });
+});
+
+it("follows live Astra language independently of edition", async () => {
+  await host.shutdown();
+  vi.stubEnv("ASTRA_EDITION", "intl");
+  await start("alice", "ru-RU");
+  expect((await ui("getDistribution")).locale).toBe("ru");
+  failure = Response.json({ error: "Google" }, { status: 404 });
+  expect(await ui()).toMatchObject({ locale: "ru", errorKind: "connection", error: "Сервис недоступен. Попробуйте позже." });
+  expect(await ui("astra.link", { code: "ABCD-EFGH" })).toMatchObject({ errorKind: "connection" });
+  await host.languageChanged("en-US");
+  expect((await ui("getDistribution")).locale).toBe("intl");
+  expect(await ui()).toMatchObject({ locale: "intl", errorKind: "connection", error: "Service unavailable. Try again later." });
+  await host.languageChanged("ru");
+  expect(JSON.stringify(await host.aiComplete())).toContain("Сервис недоступен.");
+});
+
 it("maps intl code errors and untrusted SSE details without echoing them", async () => {
   await host.shutdown();
   vi.stubEnv("ASTRA_EDITION", "intl");
-  await start();
+  await start("alice", "en");
   failure = Response.json({ error: "Google https://example.test" }, { status: 410 });
   expect(await ui("astra.link", { code: "ABCD-EFGH" })).toMatchObject({ linked: false, locale: "intl", error: "The code is invalid or expired." });
   failure = new Response('event: error\ndata: {"type":"error","code":"MODEL_UNAVAILABLE","detail":"Google https://example.test","retryable":false}\n\n', { headers: { "content-type": "text/event-stream" } });

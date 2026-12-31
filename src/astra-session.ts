@@ -32,6 +32,10 @@ export class AstraSession {
     if (await AstraSession.identity(this.ctx) !== this.accountId) throw new SteamError("changed");
   }
 
+  get statusKnown(): boolean {
+    return !!this.session && this.session.expiresAt > Date.now();
+  }
+
   get linked(): boolean {
     return this.session?.linked === true;
   }
@@ -72,7 +76,8 @@ export class AstraSession {
       if (action === "session" && params.refreshToken) return null;
     }
     if (!response.ok) {
-      if (action === "link" && [400, 401, 404, 409, 410, 422].includes(response.status)) throw new SteamError("code");
+      if (response.status === 429) throw new SteamError("retry");
+      if (action === "link" && [400, 401, 409, 410, 422].includes(response.status)) throw new SteamError("code");
       throw new SteamError("connection");
     }
     return await response.json() as Record<string, unknown>;

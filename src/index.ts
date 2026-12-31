@@ -8,7 +8,7 @@ import { createWebSearchTool } from "./web-search-tool.js";
 import { AccountAuth } from "./account-auth.js";
 import { withAccountChat } from "./account-chat.js";
 import { SteamRuntime, steamCalls } from "./steam-runtime.js";
-import { locale, steam, SteamError, steamError } from "./steam-policy.js";
+import { hostLocale, locale, steam, SteamError, steamError } from "./steam-policy.js";
 
 let steamRuntime: SteamRuntime | undefined;
 function getSteam(): SteamRuntime {
@@ -51,9 +51,6 @@ async function* completeWithGuards(
   );
 }
 
-const english = steam && locale === "intl";
-const fileTtlNotice = english ? "The file will be deleted in 15 minutes." : "Ссылка временная: файл будет удалён через 15 минут.";
-
 function videoAssetUrl(asset: { url?: string; base64?: string; contentType?: string }): string {
   if (asset.url) return asset.url;
   if (asset.base64) {
@@ -63,7 +60,8 @@ function videoAssetUrl(asset: { url?: string; base64?: string; contentType?: str
   return "";
 }
 
-function renderVideoAssets(assets: Array<{ url?: string; base64?: string; contentType?: string }>): string {
+function renderVideoAssets(assets: Array<{ url?: string; base64?: string; contentType?: string }>, english: boolean): string {
+  const fileTtlNotice = english ? "The file will be deleted in 15 minutes." : "Ссылка временная: файл будет удалён через 15 минут.";
   const rendered = assets
     .map((asset) => videoAssetUrl(asset))
     .filter((url) => url.length > 0)
@@ -90,7 +88,7 @@ export const app = plugin({
     primeai_web_search: createWebSearchTool((query, limit) => steam ? getSteam().search(query, limit) : getRuntime().search(query, limit, AbortSignal.timeout(60_000))),
     primeai_generate_video: tool({
       wantsAttachments: true,
-      description: english ? "Generate a video up to 10 seconds long. Before calling, explain that generation takes about a minute. For animation of a reference photo set useReference=true. The file is available for 15 minutes." : "Сгенерировать видео длительностью до 10 секунд. Перед вызовом обязательно скажи пользователю: «Генерация видео займёт около минуты. Пожалуйста, подождите». Если запрошено больше 10 секунд, сообщи об ограничении и предложи ролик до 10 секунд. Если пользователь просит оживить фото или сохранить персонажа с референса, передай useReference=true и опиши движение. После генерации сообщи: «Видео доступно по временной ссылке 15 минут, потом файл автоматически удалится».",
+      description: steam && locale === "intl" ? "Generate a video up to 10 seconds long. Before calling, explain that generation takes about a minute. For animation of a reference photo set useReference=true. The file is available for 15 minutes." : "Сгенерировать видео длительностью до 10 секунд. Перед вызовом обязательно скажи пользователю: «Генерация видео займёт около минуты. Пожалуйста, подождите». Если запрошено больше 10 секунд, сообщи об ограничении и предложи ролик до 10 секунд. Если пользователь просит оживить фото или сохранить персонажа с референса, передай useReference=true и опиши движение. После генерации сообщи: «Видео доступно по временной ссылке 15 минут, потом файл автоматически удалится».",
       input: s.object({
         prompt: s.string().optional().describe("Точное описание видео, которое нужно сгенерировать"),
         durationSeconds: s.integer({ minimum: 1, maximum: 10 }).optional().describe("Длительность видео от 1 до 10 секунд"),
@@ -103,11 +101,12 @@ export const app = plugin({
           const input = { prompt: prompt?.trim() || "", durationSeconds, size, inputReference };
           const signal = AbortSignal.timeout(15 * 60_000);
           const result = steam ? await getSteam().generate("video", input, signal) : await getRuntime().generate("video", input, signal, ctx);
-          const rendered = renderVideoAssets(result.assets);
+          const english = steam && hostLocale(ctx.language) === "intl";
+          const rendered = renderVideoAssets(result.assets, english);
           if (!rendered) return { success: false, error: english ? "No video returned." : "Сервер не вернул видео" };
           return { success: true, result: rendered };
         } catch (error) {
-          return { success: false, error: steam ? steamError(error).message : error instanceof Error ? error.message : "Ошибка генерации видео" };
+          return { success: false, error: steam ? steamError(error, hostLocale(ctx.language)).message : error instanceof Error ? error.message : "Ошибка генерации видео" };
         }
       },
     }),
