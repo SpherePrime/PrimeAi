@@ -105,7 +105,8 @@
   background: var(--pv-accent);
 }
 
-.steam #connection[data-linked="true"]::before { background: var(--pv-ok); }
+.steam #connection[data-status="connected"]::before { background: var(--pv-ok); }
+.steam #connection[data-status="unknown"]::before { background: var(--pv-muted); }
 
 .steam form { flex: 1 1 320px; max-width: 420px; min-width: 0; }
 .steam form > div { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }

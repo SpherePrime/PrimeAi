@@ -1,10 +1,12 @@
 import { renderSteamLimits, type SteamLimits } from "./steam-limits";
 
+import { linkStatus, russianLocale, steamErrorText, type SteamStatus } from "./steam-status";
+
 interface Model { id: string; name: string }
-interface SteamState {
+interface SteamState extends SteamStatus {
   distribution: "steam";
+  locale?: string;
   hasIdentity: boolean;
-  linked: boolean;
   limits: SteamLimits | null;
   models: Model[];
   imageModels: Model[];
@@ -14,7 +16,6 @@ interface SteamState {
   videoModelId: string;
   automaticModelId: string;
   conciseResponses: boolean;
-  error?: string;
 }
 
 type Bridge = (method: string, params?: Record<string, unknown>) => Promise<SteamState>;
@@ -24,8 +25,8 @@ export function formatCode(value: string) {
   return code.length > 4 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
 
-export function mountSteam(root: HTMLElement, locale: string | undefined, call: Bridge) {
-  const ru = (locale ?? navigator.language).startsWith("ru");
+export function mountSteam(root: HTMLElement, locale: string | undefined, call: Bridge, initial?: { state: SteamState; method: string }) {
+  const ru = russianLocale(locale);
   document.documentElement.lang = ru ? "ru" : "en";
   root.removeAttribute("role");
   root.removeAttribute("id");
@@ -39,7 +40,7 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     <p id="notice" role="status"></p>
     <section id="identity" hidden><h1>${ru ? "Войдите в Astra" : "Sign in to Astra"}</h1>${ru ? "После входа нажмите «Обновить»." : "Once signed in, press Refresh."}</section>
     <div id="access" hidden>
-      <h1>${ru ? "Доступные запросы" : "Available requests"}</h1>
+      <h1>${ru ? "Лимиты использования" : "Usage limits"}</h1>
       <div id="windows"></div>
       <section class="steam-account">
         <div><h2>${ru ? "Аккаунт PrimeAI" : "PrimeAI account"}</h2><span id="connection"></span></div>
@@ -80,10 +81,12 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     identity.hidden = state.hasIdentity;
     if (!state.hasIdentity || state.linked) code.value = "";
     if (!state.hasIdentity) return;
-    form.hidden = state.linked;
-    disconnect.hidden = !state.linked;
-    connection.dataset.linked = String(state.linked);
-    connection.textContent = state.linked ? (ru ? "Подключён" : "Connected") : (ru ? "Бесплатный доступ" : "Free access");
+    const status = linkStatus(state);
+    form.hidden = status !== "disconnected";
+    disconnect.hidden = status !== "connected";
+    connection.dataset.status = status;
+    connection.textContent = status === "unknown" ? (ru ? "Статус неизвестен" : "Status unknown") :
+      status === "connected" ? (ru ? "Подключён" : "Connected") : (ru ? "Не подключён" : "Not connected");
     renderSteamLimits(root.querySelector("#windows")!, state.limits, ru);
     for (const picker of pickers) {
       const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
@@ -103,8 +106,27 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     notice.classList.toggle("failed", failed);
   }
 
+  function showResult(state: SteamState, method: string) {
+    if (state.locale && russianLocale(state.locale) !== ru) {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      mountSteam(root, state.locale, call, { state, method });
+      return;
+    }
+    render(state);
+    if (!state.hasIdentity) message("");
+    else if (state.errorKind || state.error || state.statusKnown === false) message(steamErrorText(state.errorKind, ru), true);
+    else if (method === "astra.link") {
+      if (state.linked) message(ru ? "Аккаунт успешно привязан." : "Account connected.");
+      else message(ru ? "Не удалось подключить аккаунт. Повторите попытку." : "Could not connect. Try again.", true);
+    } else if (method === "astra.unlink") {
+      if (!state.linked) message(ru ? "Аккаунт отключён." : "Account disconnected.");
+      else message(ru ? "Не удалось отключить аккаунт. Повторите попытку." : "Could not disconnect. Try again.", true);
+    } else if (method === "refresh") message(ru ? "Данные обновлены." : "Updated.");
+    else message("");
+  }
+
   let busy = false;
-  async function run(method: string, params = {}, success = "") {
+  async function run(method: string, params = {}, manualRefresh = false) {
     if (busy) return;
     busy = true;
     const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>("button, input, select");
@@ -115,19 +137,11 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
       if (state?.distribution !== "steam" || typeof state.hasIdentity !== "boolean" || typeof state.linked !== "boolean") {
         throw new Error("Invalid state");
       }
-      render(state);
-      if (!state.hasIdentity) message("");
-      else if (method === "astra.link" && !state.linked) {
-        const invalid = state.error === "Код неверен или истёк." || state.error === "The code is invalid or expired." || state.error === "Код недействителен или срок его действия истёк.";
-        if (invalid) message(ru ? "Код недействителен или срок его действия истёк." : "The code is invalid or expired.", true);
-        else message(ru ? "Не удалось подключить аккаунт. Повторите попытку." : "Could not connect. Try again.", true);
-      } else if (state.error || (method === "astra.unlink" && state.linked)) {
-        message(ru ? "Не удалось выполнить действие. Повторите попытку." : "Action failed. Please try again.", true);
-      } else message(success);
+      showResult(state, manualRefresh ? "refresh" : method);
     } catch {
       code.value = "";
       access.hidden = identity.hidden = true;
-      message(ru ? "Нет связи с PrimeAI. Нажмите «Обновить»." : "Cannot reach PrimeAI. Press Refresh to retry.", true);
+      message(steamErrorText("connection", ru), true);
     } finally {
       controls.forEach(control => { control.disabled = false; });
       busy = false;
@@ -147,19 +161,21 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
       code.focus();
       return;
     }
-    void run("astra.link", { code: code.value }, ru ? "Аккаунт успешно привязан." : "Account connected.");
+    void run("astra.link", { code: code.value });
     code.value = "";
   };
-  disconnect.onclick = () => void run("astra.unlink", {}, ru ? "Аккаунт отключён." : "Account disconnected.");
-  root.querySelector<HTMLButtonElement>("#sync")!.onclick = () => void run("astra.refresh", {}, ru ? "Данные обновлены." : "Updated.");
+  disconnect.onclick = () => void run("astra.unlink");
+  root.querySelector<HTMLButtonElement>("#sync")!.onclick = () => void run("astra.refresh", {}, true);
   concise.onchange = () => void run("setConciseResponses", { enabled: concise.checked });
   for (const picker of pickers) {
     const select = root.querySelector<HTMLSelectElement>(`#${picker.id}`)!;
     select.onchange = () => void run(picker.command, { modelId: select.value });
   }
-  document.addEventListener("visibilitychange", () => {
+  function onVisibilityChange() {
     if (document.hidden) code.value = "";
     else void run("astra.refresh");
-  });
-  void run("astra.refresh");
+  }
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  if (initial) showResult(initial.state, initial.method);
+  else void run("astra.refresh");
 }

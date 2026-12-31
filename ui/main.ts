@@ -529,7 +529,7 @@ async function start() {
     website.remove();
     mountSteam(startup, mode.locale, callRaw);
   } else {
-    const ru = navigator.language.startsWith("ru");
+    const ru = (mode?.locale || document.documentElement.lang).startsWith("ru");
     const retry = document.createElement("button");
     retry.className = "ghost";
     retry.textContent = ru ? "Повторить" : "Try again";
