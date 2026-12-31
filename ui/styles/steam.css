@@ -11,7 +11,6 @@
   max-width: 930px;
   padding: 0 clamp(16px, 3vw, 28px) 14px;
   margin: 0 auto;
-  min-height: 100vh;
   font-size: 14px;
 }
 
@@ -40,8 +39,21 @@
 .steam #windows,
 .steam-models {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
   gap: 12px;
+}
+
+.steam #windows {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+}
+
+.steam-models {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 615px) {
+  .steam-models {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr));
+  }
 }
 
 .steam #windows small { display: block; line-height: 1.65; }
