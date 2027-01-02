@@ -19,5 +19,6 @@ tests/
 CHATS.md
 AGENTS.md
 primeai-steam-state.json*
+primeai-live-voice/
 primeai-astra-*.bin*
 native/live-helper/target/
