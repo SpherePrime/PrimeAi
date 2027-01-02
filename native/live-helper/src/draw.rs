@@ -35,7 +35,7 @@ pub struct Shape {
 
 fn color(value: Option<&str>) -> Result<u32> {
     let hex = value
-        .unwrap_or("#31D8FF")
+        .unwrap_or("#FF954B")
         .strip_prefix('#')
         .filter(|s| s.len() == 6 && s.bytes().all(|c| c.is_ascii_hexdigit()))
         .ok_or("invalid_color")?;
@@ -172,15 +172,31 @@ pub fn render(a: Area, shapes: &[Shape], dpi: u32) -> Result<Bitmap> {
                     bottom: top + height,
                 };
                 if !step {
-                    let bg = CreateSolidBrush(0x291e16);
-                    FillRect(dc, &rect, bg);
-                    DeleteObject(bg);
+                    panel(dc, rect, unit(20.));
+                    let inset = unit(12.).min(width / 5);
+                    rect.left += inset;
+                    rect.right -= inset;
+                    if card {
+                        let margin = unit(10.).min(height / 4);
+                        rounded(
+                            dc,
+                            RECT {
+                                left: left + inset,
+                                top: top + margin,
+                                right: left + inset + unit(4.),
+                                bottom: top + height - margin,
+                            },
+                            unit(4.),
+                            ORANGE,
+                        );
+                        rect.left += inset;
+                    }
                 }
                 caption(
                     dc,
                     &mut rect,
                     text,
-                    unit(18.),
+                    unit(16.),
                     if step { 1 } else { 0xffffff },
                     card,
                 );
@@ -207,6 +223,8 @@ unsafe fn caption(dc: HDC, rect: &mut RECT, text: &str, size: i32, color: u32, w
     let mut spec: LOGFONTW = zeroed();
     spec.lfHeight = -size;
     spec.lfWeight = 600;
+    spec.lfQuality = ANTIALIASED_QUALITY;
+    spec.lfCharSet = DEFAULT_CHARSET;
     for (dest, c) in spec.lfFaceName.iter_mut().zip("Segoe UI".encode_utf16()) {
         *dest = c;
     }
@@ -216,6 +234,15 @@ unsafe fn caption(dc: HDC, rect: &mut RECT, text: &str, size: i32, color: u32, w
     SetBkMode(dc, TRANSPARENT as i32);
     let text: Vec<u16> = text.encode_utf16().collect();
     let flags = if wrap {
+        let mut measured = *rect;
+        let height = DrawTextW(
+            dc,
+            text.as_ptr(),
+            text.len() as i32,
+            &mut measured,
+            DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX,
+        );
+        rect.top += ((rect.bottom - rect.top - height) / 2).max(0);
         DT_WORDBREAK
     } else {
         DT_SINGLELINE | DT_VCENTER
@@ -235,30 +262,89 @@ unsafe fn caption(dc: HDC, rect: &mut RECT, text: &str, size: i32, color: u32, w
     DeleteObject(font);
 }
 
+const CHARCOAL: u32 = 0x242020;
+const ORANGE: u32 = 0x4b95ff;
+
+unsafe fn rounded(dc: HDC, r: RECT, diameter: i32, color: u32) {
+    let fill = CreateSolidBrush(color);
+    let previous = SelectObject(dc, fill);
+    let pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, diameter, diameter);
+    SelectObject(dc, pen);
+    SelectObject(dc, previous);
+    DeleteObject(fill);
+}
+
+unsafe fn panel(dc: HDC, mut r: RECT, diameter: i32) {
+    rounded(dc, r, diameter, 0x514b49);
+    r.left += 1;
+    r.top += 1;
+    r.right -= 1;
+    r.bottom -= 1;
+    rounded(dc, r, diameter - 2, CHARCOAL);
+}
+
+fn opaque_ink(bitmap: &mut Bitmap) {
+    for p in bitmap.pixels().as_chunks_mut::<4>().0 {
+        if p[0] | p[1] | p[2] != 0 {
+            p[3] = 255;
+        }
+    }
+}
+
 pub fn badge(w: i32, h: i32) -> Result<Bitmap> {
     let mut bitmap = Bitmap::new(w, h)?;
+    bitmap.pixels().fill(0);
+    let unit = |v: i32| v * h / 36;
     unsafe {
-        let mut rect = RECT {
-            left: 0,
+        let dc = bitmap.dc;
+        let region = |left, right| RECT {
+            left: unit(left),
             top: 0,
-            right: w,
+            right: unit(right),
             bottom: h,
         };
-        let bg = CreateSolidBrush(0x3025ac);
-        FillRect(bitmap.dc, &rect, bg);
-        DeleteObject(bg);
+        panel(
+            dc,
+            RECT {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h,
+            },
+            h,
+        );
+        rounded(
+            dc,
+            RECT {
+                top: unit(13),
+                bottom: unit(23),
+                ..region(14, 24)
+            },
+            unit(10),
+            ORANGE,
+        );
+        caption(dc, &mut region(28, 72), "LIVE", unit(15), ORANGE, false);
+        rounded(
+            dc,
+            RECT {
+                top: unit(9),
+                bottom: unit(27),
+                ..region(80, 81)
+            },
+            1,
+            0x645f5d,
+        );
         caption(
-            bitmap.dc,
-            &mut rect,
-            "LIVE   ·   Ctrl + Alt + Esc",
-            h / 2,
+            dc,
+            &mut region(84, 222),
+            "Ctrl + Alt + Esc",
+            unit(15),
             0xffffff,
             false,
         );
     }
-    for p in bitmap.pixels().as_chunks_mut::<4>().0 {
-        p[3] = 255;
-    }
+    opaque_ink(&mut bitmap);
     Ok(bitmap)
 }
 
@@ -268,7 +354,7 @@ pub fn prompt(a: Area, x: i32, y: i32, above: bool, dpi: u32) -> Result<Bitmap> 
     let unit = |v: i32| v * dpi as i32 / 96;
     unsafe {
         let dc = bitmap.dc;
-        for (size, color) in [(7, 1), (4, 0x33daff)] {
+        for (size, color) in [(6, CHARCOAL), (3, ORANGE)] {
             let pen = CreatePen(PS_SOLID, unit(size), color);
             let old = SelectObject(dc, pen);
             let brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
@@ -279,28 +365,48 @@ pub fn prompt(a: Area, x: i32, y: i32, above: bool, dpi: u32) -> Result<Bitmap> 
             DeleteObject(pen);
         }
         let top = if above { 0 } else { a.h - unit(54) };
-        let mut rect = RECT {
-            left: 0,
+        let region = |left, right| RECT {
+            left: unit(left),
             top,
-            right: a.w,
+            right: unit(right),
             bottom: top + unit(54),
         };
-        let bg = CreateSolidBrush(0x291e16);
-        FillRect(dc, &rect, bg);
-        DeleteObject(bg);
-        caption(
+        panel(dc, region(0, 490), unit(26));
+        let english = std::env::var("PRIMEAI_LIVE_LOCALE").as_deref() == Ok("intl");
+        let (yes, no) = if english {
+            ("Click", "Cancel")
+        } else {
+            ("Нажать", "Отменить")
+        };
+        for (start, end, key, label, label_end, fill, ink) in [
+            (12, 142, "Ctrl+Alt+Enter", yes, 218, ORANGE, CHARCOAL),
+            (232, 396, "Ctrl+Alt+Backspace", no, 484, 0x453e3b, 0xffffff),
+        ] {
+            let mut chip = region(start, end);
+            chip.top += unit(11);
+            chip.bottom -= unit(11);
+            rounded(dc, chip, unit(14), fill);
+            caption(dc, &mut chip, key, unit(15), ink, false);
+            caption(
+                dc,
+                &mut region(end, label_end),
+                label,
+                unit(15),
+                0xffffff,
+                false,
+            );
+        }
+        rounded(
             dc,
-            &mut rect,
-            "Ctrl+Alt+Enter: Click   /   Ctrl+Alt+Backspace: No",
-            unit(16),
-            0xffffff,
-            false,
+            RECT {
+                top: top + unit(14),
+                bottom: top + unit(40),
+                ..region(219, 220)
+            },
+            1,
+            0x645f5d,
         );
     }
-    for p in bitmap.pixels().as_chunks_mut::<4>().0 {
-        if p[0] | p[1] | p[2] != 0 {
-            p[3] = 255;
-        }
-    }
+    opaque_ink(&mut bitmap);
     Ok(bitmap)
 }

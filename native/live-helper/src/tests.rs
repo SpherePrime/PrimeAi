@@ -227,11 +227,12 @@ fn synthetic_annotation_preview() {
     {"type":"step","x":60,"y":143,"radius":18,"text":"1"},
     {"type":"highlight","x":90,"y":204,"width":195,"height":54,"color":"#F7D145"},
     {"type":"marker","x":98,"y":324,"points":[[160,338],[240,315]],"color":"#67AF86"},
-    {"type":"card","x":415,"y":220,"height":65,"width":280,"text":"Select the sample button"}
+    {"type":"card","x":415,"y":220,"height":65,"width":280,"text":"Выберите нужную кнопку"}
     ]))
     .unwrap();
     let mut canvas = render(area, &shapes, 96).unwrap();
     let mut title = badge(230, 36).unwrap();
+    assert_eq!(title.pixels()[3], 0);
     let mut confirmation = prompt(
         Area {
             w: 490,
@@ -257,7 +258,7 @@ fn synthetic_annotation_preview() {
     composite(canvas.pixels(), 960, 0, 0);
     composite(title.pixels(), 230, 718, 12);
     composite(confirmation.pixels(), 490, 235, 370);
-    assert_eq!(&rgb[3 * (960 * 450 + 245)..][..3], &[22, 30, 41]);
+    assert_eq!(&rgb[3 * (960 * 450 + 245)..][..3], &[32, 32, 36]);
     std::fs::create_dir_all("target").unwrap();
     jpeg_encoder::Encoder::new_file("target/synthetic.jpg", 96)
         .unwrap()
