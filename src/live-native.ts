@@ -8,7 +8,9 @@ export interface Native {
   close(): void;
 }
 
-export function openNative(onExit: () => void, locale: "ru" | "intl"): Native {
+export type NativeExit = (reason: "stopped" | "failed") => void;
+
+export function openNative(onExit: NativeExit, locale: "ru" | "intl"): Native {
   if (process.platform !== "win32") throw new Error("native_error");
   const child = spawn(join(__dirname, "primeai-live.exe"), [], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, PRIMEAI_LIVE_LOCALE: locale },
@@ -17,22 +19,34 @@ export function openNative(onExit: () => void, locale: "ru" | "intl"): Native {
   const pending = new Map<number, (reply?: Record<string, unknown>) => void>();
   let sequence = 0;
   let closed = false;
+  let pipeTimer: NodeJS.Timeout | undefined;
   function close() {
     if (closed) return;
     closed = true;
+    clearTimeout(pipeTimer);
     lines.close();
     child.stdin.end();
-    child.kill();
+    if (child.exitCode == null && child.signalCode == null) child.kill();
     for (const complete of pending.values()) complete();
   }
   function fail() {
     if (closed) return;
     close();
-    onExit();
+    onExit("failed");
   }
-  child.on("exit", fail).on("error", fail);
-  child.stdin.on("error", fail);
-  child.stdout.on("error", fail);
+  function pipeError(error: NodeJS.ErrnoException) {
+    if (closed) return;
+    if (error.code !== "EPIPE" && error.code !== "ECONNRESET" && error.code !== "ERR_STREAM_DESTROYED") return fail();
+    pipeTimer ??= setTimeout(fail, 1000);
+  }
+  child.once("exit", code => {
+    if (closed) return;
+    close();
+    onExit(code === 0 ? "stopped" : "failed");
+  }).on("error", fail);
+  child.stdin.on("error", pipeError);
+  child.stdout.on("error", pipeError);
+  lines.on("error", pipeError);
   lines.on("line", line => {
     try {
       const reply = JSON.parse(line);
@@ -45,14 +59,14 @@ export function openNative(onExit: () => void, locale: "ru" | "intl"): Native {
       if (closed) return Promise.reject(new Error("native_error"));
       const id = ++sequence;
       return new Promise((resolve, reject) => {
-        const timeout = setTimeout(fail, op === "confirm" ? 20000 : 8000);
+        const timeout = setTimeout(() => { if (!pipeTimer) fail(); }, op === "confirm" ? 20000 : 8000);
         pending.set(id, reply => {
           clearTimeout(timeout);
           pending.delete(id);
           if (reply?.ok === true) resolve(reply);
           else reject(new Error("native_error"));
         });
-        child.stdin.write(JSON.stringify({ ...input, op, id }) + "\n");
+        if (!pipeTimer) child.stdin.write(JSON.stringify({ ...input, op, id }) + "\n");
       });
     },
   };

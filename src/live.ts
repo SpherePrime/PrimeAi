@@ -75,8 +75,14 @@ export class Live {
     if (Date.now() < this.overlayAt) throw new Error("live_busy");
     this.overlayAt = Date.now() + 1000;
     this.clearOverlay();
-    const native: Native = this.overlay = this.native(() => {
-      if (this.overlay === native) this.reset();
+    const native: Native = this.overlay = this.native(reason => {
+      if (this.overlay !== native) return;
+      this.stop();
+      this.status.armed = false;
+      if (reason === "failed") {
+        this.status.state = "error";
+        this.status.error = "native_error";
+      }
     }, this.locale());
     try {
       const { frameId, width, height } = await native.call("capture", { source: this.status.source, force: true });
@@ -92,7 +98,7 @@ export class Live {
 
   private stop() {
     this.end();
-    this.status = { ...this.status, state: "idle", actions: false };
+    this.status = { ...this.status, state: "idle", actions: false, error: undefined };
     this.initialLimits = undefined;
   }
 

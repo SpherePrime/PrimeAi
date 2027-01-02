@@ -1,7 +1,7 @@
 import { limits } from "astra-plugin-sdk";
 import { randomUUID } from "node:crypto";
 import type { Status } from "./live.js";
-import type { Native } from "./live-native.js";
+import type { Native, NativeExit } from "./live-native.js";
 import { shapes, type Limits, type Analysis, type Frame } from "./live-protocol.js";
 import { voiceApproval, type SubscribeSpeech } from "./live-voice.js";
 import type { Wire } from "./live-wire.js";
@@ -33,7 +33,7 @@ export class LiveRun {
   constructor(
     private readonly status: Status,
     private readonly wire: Wire,
-    private readonly open: (exit: () => void, locale: "ru" | "intl") => Native,
+    private readonly open: (exit: NativeExit, locale: "ru" | "intl") => Native,
     private readonly speak: (text: string) => Promise<unknown>,
     private readonly locale: () => "ru" | "intl",
     private readonly current: () => Promise<boolean>,
@@ -56,7 +56,10 @@ export class LiveRun {
   private begin() {
     if (this.closed) return;
     try {
-      this.native = this.open(() => this.finish(new Error("native_error")), this.locale());
+      this.native = this.open(reason => {
+        this.status.armed = false;
+        this.finish(reason === "stopped" ? undefined : new Error("native_error"));
+      }, this.locale());
       this.timer = setInterval(() => void this.poll(), 500);
       void this.poll();
     } catch (error) { this.finish(error); }
