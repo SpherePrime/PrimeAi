@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Status } from "./live.js";
 import type { Native } from "./live-native.js";
 import { shapes, type Limits, type Analysis, type Frame } from "./live-protocol.js";
+import { voiceApproval, type SubscribeSpeech } from "./live-voice.js";
 import type { Wire } from "./live-wire.js";
 
 type Params = Record<string, unknown>;
@@ -22,6 +23,7 @@ export class LiveRun {
   private capturedAt = 0;
   private due = 0;
   private pending?: { action: Action; frameId: number };
+  private stopApproval?: () => void;
   private speechAt = 0;
   private lastSpeech = "";
   private actionAt = 0;
@@ -38,6 +40,7 @@ export class LiveRun {
     private readonly earliest: () => number,
     private readonly sent: () => void,
     private readonly finish: (error?: unknown) => void,
+    private readonly subscribe?: SubscribeSpeech,
   ) {}
 
   async start() {
@@ -61,6 +64,7 @@ export class LiveRun {
 
   close() {
     this.closed = true;
+    this.stopApproval?.();
     clearInterval(this.timer);
     clearTimeout(this.startTimer);
     this.native?.close();
@@ -72,7 +76,7 @@ export class LiveRun {
     this.instructionVersion++;
     this.history = [];
     this.lastFrameId = undefined;
-    this.pending = this.status.pending = undefined;
+    this.cancelPending();
     void this.native?.call("clear", {}).catch(error => this.finish(error));
     this.delay = 3000;
     this.due = 0;
@@ -100,7 +104,7 @@ export class LiveRun {
         }
       }
       if (this.pending && (this.pending.frameId !== frameId || Date.now() >= (this.status.pending?.expiresAt ?? 0))) {
-        this.pending = this.status.pending = undefined;
+        this.cancelPending();
         await this.native.call("clear", {});
         if (this.closed) return;
       }
@@ -153,7 +157,8 @@ export class LiveRun {
   private async respond(decision: Analysis["decision"], frame: Frame, version: number) {
     const { speech, action } = decision;
     const now = Date.now();
-    if (this.status.voice && typeof speech === "string" && speech.trim() && now - this.speechAt >= (this.lastSpeech === speech ? 30000 : 4000)) {
+    const ask = this.status.voice && this.subscribe && this.status.actions && action?.type === "click";
+    if (!ask && this.status.voice && typeof speech === "string" && speech.trim() && now - this.speechAt >= (this.lastSpeech === speech ? 30000 : 4000)) {
       this.speechAt = now;
       this.lastSpeech = speech;
       const spoken = speech.slice(0, limits.SPEAK_TEXT_MAX_CHARS);
@@ -175,7 +180,16 @@ export class LiveRun {
     if (type === "click") {
       this.pending = { frameId: frame.frameId, action: { type, x, y } };
       this.status.pending = { id: randomUUID(), text: `${this.english ? "Click" : "Клик"} (${x}, ${y})?`, expiresAt: now + 15000 };
-      const id = this.status.pending.id;
+      const { id, expiresAt } = this.status.pending;
+      if (ask && this.subscribe) {
+        const subscribe = this.subscribe;
+        const question = this.english ? "Click the highlighted point? Say confirm click or cancel." : "Нажать в отмеченной точке? Скажите: подтверждаю клик или отмена.";
+        void this.speak(question).then(result => {
+          if (this.closed || this.status.pending?.id !== id || Date.now() >= expiresAt) return;
+          if (!result || typeof result !== "object" || !("outcome" in result) || result.outcome !== "SPOKEN") return;
+          this.stopApproval = voiceApproval(subscribe, expiresAt, allow => void this.confirm({ id, allow }));
+        }).catch(() => { if (!this.closed && this.status.pending?.id === id) this.status.voice = false; });
+      }
       void this.native?.call("confirm", { frameId: frame.frameId, timeoutMs: 15000, x, y }).then(result => {
         if (typeof result.allow === "boolean") return this.confirm({ id, allow: result.allow });
       }).catch(error => this.finish(error));
@@ -184,11 +198,17 @@ export class LiveRun {
     }
   }
 
+  private cancelPending() {
+    this.pending = this.status.pending = undefined;
+    this.stopApproval?.();
+    this.stopApproval = undefined;
+  }
+
   async confirm(params: Params) {
     const pending = this.pending;
     const request = this.status.pending;
     if (!pending || !request || params.id !== request.id) return;
-    this.pending = this.status.pending = undefined;
+    this.cancelPending();
     this.actionAt = Date.now() + 5000;
     const version = this.instructionVersion;
     try {

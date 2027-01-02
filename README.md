@@ -13,7 +13,7 @@ PrimeAI gives Astra access to AI chat, web search, and image and video generatio
 
 Start Live from the plugin page with an instruction and the primary screen or active window. Selected JPEG frames and a short history go to the server for analysis. Close sensitive content first. Voice uses Astra's `speak` permission for output; Live sends no audio.
 
-Enable annotations for on-screen guidance. Enabling actions allows scrolling; each click requires separate confirmation. Pause or stop to end capture, or press Ctrl+Alt+Esc to exit the helper. Live uses separate 5-hour and 7-day token limits.
+Enable annotations for on-screen guidance. Enabling actions allows scrolling; each click requires separate confirmation. Confirm the highlighted point with Ctrl+Alt+Enter or decline with Ctrl+Alt+Backspace. With voice and mouse control enabled, Live checks final Astra speech events locally only after the spoken prompt, for up to 15 seconds. Say “confirm click” or “cancel” while Astra is listening. The plugin cannot turn the microphone on. Keep voice off around untrusted audio. Pause or stop to end capture, or press Ctrl+Alt+Esc to exit the helper. Live uses separate 5-hour and 7-day token limits.
 
 ## Settings
 

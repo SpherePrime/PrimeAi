@@ -195,7 +195,7 @@ export const app = plugin({
   onStart: (ctx) => {
     live?.reset();
     live = new Live(() => steam ? getSteam().liveAccount() : getRuntime().liveAccount(), text => ctx.speak(text),
-      undefined, undefined, hostLocale(ctx.language) === "intl");
+      undefined, undefined, hostLocale(ctx.language) === "intl", ctx.host?.subscribeEvents.bind(ctx.host));
     if (steam) {
       steamRuntime = new SteamRuntime(pluginDirectory, ctx);
       return;

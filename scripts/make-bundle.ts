@@ -77,6 +77,10 @@ const permissions = {
   speak: {
     reason: "Reads Live guidance aloud when voice is enabled",
   },
+  subscribe_events: {
+    reason: "Checks final speech locally only while a spoken Live click confirmation is pending",
+    types: ["speech_recognized"],
+  },
 };
 
 const manifest = {

@@ -1,5 +1,6 @@
 import { openNative, type Native } from "./live-native.js";
 import { liveError, shapes, type Limits, type LiveClient } from "./live-protocol.js";
+import type { SubscribeSpeech } from "./live-voice.js";
 import { LiveRun } from "./live-run.js";
 import { LiveWire, type Wire } from "./live-wire.js";
 
@@ -42,6 +43,7 @@ export class Live {
     private readonly native = openNative,
     private readonly wire: (client: LiveClient) => Wire = client => new LiveWire(client),
     private readonly english = false,
+    private readonly subscribe?: SubscribeSpeech,
   ) {}
 
   private end() {
@@ -122,7 +124,7 @@ export class Live {
           this.status.armed = false;
           this.status.error = liveError(error);
         }
-      });
+      }, this.subscribe);
     void run.start();
   }
 
