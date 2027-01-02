@@ -8,6 +8,7 @@ export function liveContent(en: boolean) {
     loading: t("Connecting…", "Подключение…"), unknown: t("Status unknown", "Статус неизвестен"),
   };
   const errors: Record<string, string> = {
+    voice_save_failed: t("Could not save your voice reply setting. Try switching it again.", "Не удалось сохранить настройку голосовых ответов. Попробуйте переключить её ещё раз."),
     live_limit: t("Live token limit reached.", "Лимит токенов Live исчерпан."),
     live_disabled: t("This plan does not include Live.", "Live недоступен на этом тарифе."),
     live_busy: t("Live is busy. Try again shortly.", "Live занят. Повторите попытку чуть позже."),
@@ -41,7 +42,6 @@ export function liveContent(en: boolean) {
     arm: t("Let Astra start Live", "Запуск по команде Astra"),
     armHint: t("This session only, without asking again. No mouse control.", "До конца сеанса без повторного запроса. Без управления мышью."),
     armed: t("Astra can share this source and annotate it if hints are on. Turn off to change settings.", "Astra может показывать этот источник и делать пометки, если включены подсказки. Отключите разрешение, чтобы изменить настройки."),
-    privacy: t("PrimeAI receives screenshots and your task, not audio. Hide private data before sharing.", "PrimeAI получит снимки экрана и задачу, без звука. Скройте личные данные до запуска."),
     emergency: t("Emergency stop", "Экстренная остановка"),
     start: t("Start Live", "Запустить Live"), stop: t("Stop", "Остановить"), pause: t("Pause", "Пауза"), resume: t("Resume", "Продолжить"),
     update: t("Apply changes", "Применить изменения"), retry: t("Retry", "Повторить"),
@@ -98,7 +98,7 @@ export const liveMarkup = `
     <div class="live-row">${button("deny")}${button("allow")}<span id="live-countdown"></span></div>
   </div>
   <footer class="live-row live-footer">
-    <div class="live-privacy">${icon("shield")}<div>${text("privacy")}<div>${text("emergency")} <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Esc</kbd></div></div></div>
+    <div class="live-emergency">${text("emergency")} <span><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Esc</kbd></span></div>
     <div class="live-row live-controls">
       ${button("start", true)}${button("stop")}${button("pause")}${button("resume", true)}${button("update", true)}
     </div>

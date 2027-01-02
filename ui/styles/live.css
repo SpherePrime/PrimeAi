@@ -171,10 +171,8 @@
   gap: 20px;
   justify-content: space-between;
 }
-.live-privacy { flex: 1 1 330px; max-width: 530px; display: flex; gap: 10px; font-size: 13px; color: var(--live-muted); }
-.live-privacy svg { color: var(--live-muted); }
-.live-privacy div > div { margin-top: 6px; }
-.live-privacy kbd { display: inline-block; font: 600 12px var(--pv-font); padding: 1px 5px; background: var(--pv-surface); border: 1px solid var(--pv-line-strong); border-radius: 5px; color: var(--pv-text); }
+.live-emergency { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 14px; color: var(--live-muted); }
+.live-emergency kbd { display: inline-block; font: 600 12px var(--pv-font); padding: 1px 5px; background: var(--pv-surface); border: 1px solid var(--pv-line-strong); border-radius: 5px; color: var(--pv-text); }
 .live-controls { flex: 0 1 auto; }
 .live-panel .primary { padding: 13px 23px; font-size: 16px; }
 .pv .live-panel .primary:disabled {

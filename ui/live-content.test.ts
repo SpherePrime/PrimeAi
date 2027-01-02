@@ -16,6 +16,12 @@ describe("Live interface", () => {
     expect(en.active).toBe("Window");
   });
 
+  it("keeps the emergency shortcut in both languages without the old notice", () => {
+    expect(liveMarkup).toContain('data-live-copy="emergency"');
+    expect(liveMarkup).toContain("<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Esc</kbd>");
+    for (const en of [true, false]) expect(liveContent(en).copy).not.toHaveProperty("privacy");
+  });
+
   it("has one failure banner and no native dropdown", () => {
     expect(liveMarkup.match(/role="alert"/g)).toHaveLength(1);
     expect(liveMarkup).not.toContain("<select");

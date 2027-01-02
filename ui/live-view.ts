@@ -152,10 +152,11 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
       instruction.value = next.instruction;
       windowSource.checked = next.source === "active";
       screenSource.checked = !windowSource.checked;
-      voice.checked = next.voice;
       draw.checked = next.draw;
       consent = actions.checked = active && next.actions;
     }
+    voice.checked = next.voice;
+    if (method === "voice" && next.error === "voice_save_failed") commandError = next.error;
     if (languageChanged || newSession || JSON.stringify(snapshot?.limits) !== JSON.stringify(next.limits)) renderLimits(next.limits);
     snapshot = next;
     find("stats").textContent = active || next.frames ? `${t("Frames", "Кадры")}: ${number(next.frames)} · ${t("Tokens", "Токены")}: ${number(next.tokens)}` : "";
@@ -180,6 +181,7 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
     } catch (reason) {
       if (current !== revision) return;
       failed = true;
+      if (method === "voice") voice.checked = !!snapshot?.voice;
       if (!poll) commandError = reason || "bridge";
     } finally {
       if (poll) polling = false;
@@ -188,6 +190,10 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
     }
   }
 
+  voice.onclick = event => {
+    if (!event.isTrusted) return event.preventDefault();
+    void request("voice", { enabled: voice.checked });
+  };
   arm.onclick = event => {
     if (!event.isTrusted) return event.preventDefault();
     void request("arm", { enabled: arm.checked, source: windowSource.checked ? "active" : "primary", draw: draw.checked, voice: voice.checked });
