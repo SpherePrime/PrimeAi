@@ -1,7 +1,7 @@
 [plugin]
 id = "dwertyfa-prime-ai"
 name = "PrimeAI"
-version = "0.2.42"
+version = "0.2.43"
 description = "AI chat and image generation for Astra."
 author = "dwertyfa x Lil KALINOV"
 license = "MIT"
