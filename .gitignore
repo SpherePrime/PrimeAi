@@ -20,3 +20,4 @@ CHATS.md
 AGENTS.md
 primeai-steam-state.json*
 primeai-astra-*.bin*
+native/live-helper/target/
