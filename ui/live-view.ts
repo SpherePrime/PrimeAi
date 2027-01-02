@@ -1,17 +1,29 @@
-import { liveContent } from "./live-content";
+import { liveContent, liveMarkup } from "./live-content";
 import { liveBlock, liveStatus, pendingClick, type LiveStatus } from "./live-state";
 
 export function mountLive(root: HTMLElement, call: (method: string, params?: Record<string, unknown>) => Promise<unknown>, english: boolean): void {
-  const { t, labels, error, markup } = liveContent(english);
-  const locale = english ? "en" : "ru";
-  const number = new Intl.NumberFormat(locale).format;
-  const resetTime = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  root.lang = locale;
-  root.innerHTML = markup;
+  root.innerHTML = liveMarkup;
+  let content = liveContent(english);
+  let number: (n: number) => string;
+  let resetTime: Intl.DateTimeFormat;
+  function localize(en: boolean) {
+    english = en;
+    content = liveContent(en);
+    root.lang = en ? "en" : "ru";
+    number = new Intl.NumberFormat(root.lang).format;
+    resetTime = new Intl.DateTimeFormat(root.lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    root.querySelectorAll<HTMLElement>("[data-live-copy]").forEach(element => {
+      element.textContent = content.copy[element.dataset.liveCopy!];
+    });
+    instruction.placeholder = content.copy.placeholder;
+  }
   const find = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#live-${id}`)!;
   const fieldset = root.querySelector("fieldset")!;
   const instruction = find<HTMLTextAreaElement>("instruction");
-  const source = find<HTMLSelectElement>("source");
+  const windowSource = find<HTMLInputElement>("active");
+  const screenSource = find<HTMLInputElement>("primary");
+  const retry = find<HTMLButtonElement>("retry");
+  localize(english);
   const voice = find<HTMLInputElement>("voice");
   const draw = find<HTMLInputElement>("draw");
   const actions = find<HTMLInputElement>("actions");
@@ -25,15 +37,14 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
   let polling = false;
   let revision = 0;
   let failed = false;
-  let commandError = "";
+  let commandError: unknown;
   let presented: LiveStatus["pending"];
 
   function renderLimits(limits: LiveStatus["limits"]) {
     quotas.replaceChildren();
-    if (!limits) {
-      quotas.textContent = t("Live limits unavailable", "Нет данных о лимитах Live");
-      return;
-    }
+    quotas.hidden = !limits;
+    if (!limits) return;
+    const { t } = content;
     for (const period of ["5h", "7d"] as const) {
       const limit = limits[`limit${period}`];
       const used = limits[`used${period}`];
@@ -78,47 +89,60 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
       }
     }
     find<HTMLButtonElement>("allow").disabled = find<HTMLButtonElement>("deny").disabled = busy;
-    find("countdown").textContent = `${Math.ceil((click.expiresAt - now) / 1000)} ${t("s", "с")}`;
+    find("countdown").textContent = `${Math.ceil((click.expiresAt - now) / 1000)} ${content.t("s", "с")}`;
   }
 
   function options() {
-    return { instruction: instruction.value.trim(), source: source.value, voice: voice.checked, draw: draw.checked, actions: consent && actions.checked };
+    return { instruction: instruction.value.trim(), source: windowSource.checked ? "active" : "primary", voice: voice.checked, draw: draw.checked, actions: consent && actions.checked };
   }
 
   function render() {
+    const { labels, t, error } = content;
     const state = snapshot?.state;
     const active = state === "running" || state === "paused";
     const block = liveBlock(snapshot?.limits, Date.now());
+    const unavailable = !!block || snapshot?.error === "live_unavailable" || snapshot?.error === "live_disabled";
     const draft = options();
     const dirty = snapshot && (Object.keys(draft) as (keyof typeof draft)[]).some(key => snapshot?.[key] !== draft[key]);
     status.dataset.state = failed ? "error" : state ?? "loading";
     const ready = state === "idle" && snapshot?.armed;
     const label = failed ? labels.unknown : ready ? t("Astra access on", "Доступ Astra включён") : labels[state ?? "loading"];
     if (status.textContent !== label) status.textContent = label;
-    const issue = failed ? "bridge" : snapshot?.error || block;
-    const message = commandError || (issue || state === "error" ? error(issue) : "");
+    const issue = commandError || (failed ? "bridge" : snapshot?.error || block || (snapshot && !snapshot.limits ? "quotas" : ""));
+    const message = issue || state === "error" ? error(issue) : "";
+    find("notice").hidden = !message;
+    retry.disabled = busy;
+    retry.hidden = active || issue === "invalid_instruction";
+    find("length").textContent = `${instruction.value.length} / 2000`;
     if (find("error").textContent !== message) find("error").textContent = message;
     const armed = !!snapshot?.armed;
     find("arm-row").hidden = state !== "idle";
     arm.checked = armed;
-    arm.disabled = busy || failed || (!armed && (!!block || draft.actions));
+    arm.disabled = busy || failed || (!armed && (unavailable || draft.actions));
     fieldset.disabled = busy || failed || !snapshot || (armed && !active);
-    find("switch").hidden = source.value !== "active";
+    voice.disabled = draw.disabled = actions.disabled = fieldset.disabled;
+    find("switch").hidden = !windowSource.checked;
+    find("entire").hidden = windowSource.checked;
+    find("armed").hidden = !armed || active;
     find("keys").hidden = !draft.actions;
+    find("listen").hidden = !(draft.actions && draft.voice) && !(active && snapshot?.actions && snapshot.voice);
     function control(name: string, show: boolean, disabled = false) {
       const button = find<HTMLButtonElement>(name);
       button.hidden = !show;
       button.disabled = !show || busy || disabled || (name !== "stop" && failed);
     }
-    control("start", !active && !failed && !armed, !snapshot || !draft.instruction || !!block);
-    control("stop", active || failed || state === "error" || armed);
+    control("start", !active && !failed && !armed, !snapshot || !draft.instruction || unavailable);
+    control("stop", active || failed || armed);
     control("pause", state === "running");
-    control("resume", state === "paused", !!block || dirty);
+    control("resume", state === "paused", unavailable || dirty);
     control("update", active && !!dirty, !draft.instruction);
     displayClick();
   }
 
   function receive(next: LiveStatus, method: string) {
+    const languageChanged = (next.locale === "ru" && english) || (next.locale === "intl" && !english);
+    if (languageChanged) localize(next.locale === "intl");
+    const { t } = content;
     const active = next.state === "running" || next.state === "paused";
     const newSession = !snapshot || snapshot.startedAt !== next.startedAt || active !== ["running", "paused"].includes(snapshot.state);
     if (snapshot && instruction.value.trim() === snapshot.instruction && next.instruction !== snapshot.instruction) {
@@ -126,18 +150,19 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
     }
     if (newSession || (!next.error && ["start", "update", "stop"].includes(method))) {
       instruction.value = next.instruction;
-      source.value = next.source;
+      windowSource.checked = next.source === "active";
+      screenSource.checked = !windowSource.checked;
       voice.checked = next.voice;
       draw.checked = next.draw;
       consent = actions.checked = active && next.actions;
     }
-    if (newSession || JSON.stringify(snapshot?.limits) !== JSON.stringify(next.limits)) renderLimits(next.limits);
+    if (languageChanged || newSession || JSON.stringify(snapshot?.limits) !== JSON.stringify(next.limits)) renderLimits(next.limits);
     snapshot = next;
     find("stats").textContent = active || next.frames ? `${t("Frames", "Кадры")}: ${number(next.frames)} · ${t("Tokens", "Токены")}: ${number(next.tokens)}` : "";
   }
 
   async function request(method: string, params?: Record<string, unknown>) {
-    const poll = method === "status";
+    const poll = method === "status" && !params?.refresh;
     if (busy || (poll && polling)) return;
     if (poll) polling = true;
     else {
@@ -155,7 +180,7 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
     } catch (reason) {
       if (current !== revision) return;
       failed = true;
-      if (!poll) commandError = error(reason);
+      if (!poll) commandError = reason || "bridge";
     } finally {
       if (poll) polling = false;
       else busy = false;
@@ -165,13 +190,16 @@ export function mountLive(root: HTMLElement, call: (method: string, params?: Rec
 
   arm.onclick = event => {
     if (!event.isTrusted) return event.preventDefault();
-    void request("arm", { enabled: arm.checked, source: source.value, draw: draw.checked, voice: voice.checked });
+    void request("arm", { enabled: arm.checked, source: windowSource.checked ? "active" : "primary", draw: draw.checked, voice: voice.checked });
   };
   actions.onclick = event => {
     if (!event.isTrusted) event.preventDefault();
     else consent = actions.checked;
   };
-  fieldset.oninput = render;
+  retry.onclick = event => {
+    if (event.isTrusted) void request("status", { refresh: true });
+  };
+  root.oninput = render;
   for (const method of ["start", "stop", "pause", "resume", "update"]) {
     find<HTMLButtonElement>(method).onclick = event => {
       if (!event.isTrusted) return;

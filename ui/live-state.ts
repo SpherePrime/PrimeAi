@@ -15,6 +15,7 @@ export interface LiveStatus {
   draw: boolean;
   actions: boolean;
   armed?: boolean;
+  locale?: "ru" | "intl";
   frames: number;
   tokens: number;
   startedAt: number;

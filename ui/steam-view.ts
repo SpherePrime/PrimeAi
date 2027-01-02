@@ -25,6 +25,8 @@ export function formatCode(value: string) {
 }
 
 export function mountSteam(root: HTMLElement, locale: string | undefined, call: Bridge, initial?: { state: SteamState; method: string }) {
+  const retainedLive = root.querySelector<HTMLElement>(".live-panel");
+  const focused = document.activeElement instanceof HTMLElement && retainedLive?.contains(document.activeElement) ? document.activeElement : null;
   const ru = russianLocale(locale);
   document.documentElement.lang = ru ? "ru" : "en";
   root.removeAttribute("role");
@@ -72,7 +74,9 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
   const disconnect = root.querySelector<HTMLButtonElement>("#disconnect")!;
   const connection = root.querySelector<HTMLElement>("#connection")!;
   const access = root.querySelector<HTMLElement>("#access")!;
-  const live = root.querySelector<HTMLElement>(".live-panel")!;
+  const slot = root.querySelector<HTMLElement>(".live-panel")!;
+  const live = retainedLive ?? slot;
+  if (retainedLive) slot.replaceWith(retainedLive);
   const identity = root.querySelector<HTMLElement>("#identity")!;
   const fields = [
     { id: "chat", command: "selectModel", list: "models", selected: "selectedModelId" },
@@ -186,6 +190,9 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     else void run("astra.refresh");
   }
   document.addEventListener("visibilitychange", onVisibilityChange);
-  if (initial) showResult(initial.state, initial.method);
+  if (initial) {
+    showResult(initial.state, initial.method);
+    focused?.focus({ preventScroll: true });
+  }
   else void run("astra.refresh");
 }
