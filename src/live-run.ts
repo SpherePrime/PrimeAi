@@ -33,9 +33,9 @@ export class LiveRun {
   constructor(
     private readonly status: Status,
     private readonly wire: Wire,
-    private readonly open: (exit: () => void) => Native,
+    private readonly open: (exit: () => void, locale: "ru" | "intl") => Native,
     private readonly speak: (text: string) => Promise<unknown>,
-    private readonly english: boolean,
+    private readonly locale: () => "ru" | "intl",
     private readonly current: () => Promise<boolean>,
     private readonly earliest: () => number,
     private readonly sent: () => void,
@@ -56,7 +56,7 @@ export class LiveRun {
   private begin() {
     if (this.closed) return;
     try {
-      this.native = this.open(() => this.finish(new Error("native_error")));
+      this.native = this.open(() => this.finish(new Error("native_error")), this.locale());
       this.timer = setInterval(() => void this.poll(), 500);
       void this.poll();
     } catch (error) { this.finish(error); }
@@ -179,11 +179,15 @@ export class LiveRun {
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= frame.width || y >= frame.height) return;
     if (type === "click") {
       this.pending = { frameId: frame.frameId, action: { type, x, y } };
-      this.status.pending = { id: randomUUID(), text: `${this.english ? "Click" : "Клик"} (${x}, ${y})?`, expiresAt: now + 15000 };
+      const locale = this.locale;
+      this.status.pending = {
+        id: randomUUID(), expiresAt: now + 15000,
+        get text() { return `${locale() === "intl" ? "Click" : "Клик"} (${x}, ${y})?`; },
+      };
       const { id, expiresAt } = this.status.pending;
       if (ask && this.subscribe) {
         const subscribe = this.subscribe;
-        const question = this.english ? "Click the highlighted point? Say confirm click or cancel." : "Нажать в отмеченной точке? Скажите: подтверждаю клик или отмена.";
+        const question = locale() === "intl" ? "Click the highlighted point? Say confirm click or cancel." : "Нажать в отмеченной точке? Скажите: подтверждаю клик или отмена.";
         void this.speak(question).then(result => {
           if (this.closed || this.status.pending?.id !== id || Date.now() >= expiresAt) return;
           if (!result || typeof result !== "object" || !("outcome" in result) || result.outcome !== "SPOKEN") return;

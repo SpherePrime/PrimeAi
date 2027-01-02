@@ -8,9 +8,11 @@ export interface Native {
   close(): void;
 }
 
-export function openNative(onExit: () => void): Native {
+export function openNative(onExit: () => void, locale: "ru" | "intl"): Native {
   if (process.platform !== "win32") throw new Error("native_error");
-  const child = spawn(join(__dirname, "primeai-live.exe"), [], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  const child = spawn(join(__dirname, "primeai-live.exe"), [], {
+    windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, PRIMEAI_LIVE_LOCALE: locale },
+  });
   const lines = createInterface({ input: child.stdout });
   const pending = new Map<number, (reply?: Record<string, unknown>) => void>();
   let sequence = 0;

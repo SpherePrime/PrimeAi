@@ -106,3 +106,35 @@ it("uses Steam bearer auth and drops consent when Astra switches users", async (
     vi.unstubAllGlobals();
   }
 });
+
+it("uses Russian Astra over intl edition and tracks language changes without restart", async () => {
+  vi.resetModules();
+  vi.stubEnv("ASTRA_EDITION", "intl");
+  vi.stubEnv("ASTRA_DISTRIBUTION", "website");
+  const { PrimeAiRuntime: Runtime } = await import("./runtime.js");
+  vi.spyOn(Runtime.prototype, "startModelSync").mockImplementation(() => {});
+  vi.spyOn(Runtime.prototype, "ensureAstraProviders").mockResolvedValue("");
+  vi.spyOn(Runtime.prototype, "liveAccount").mockResolvedValue({ key: "test", client: new RouterClient("https://example.test", "test", async () => Response.json({ limits })) });
+  const { app: plugin } = await import("./index.js");
+  const host = await Harness.create(plugin).withLanguage("ru-RU").start();
+  const rpc = async (method: string) => JSON.parse((await host.callFromUi(method)).resultJson);
+  const description = async () => (await host.listTools()).find(tool => tool.name === "primeai_live_start")?.description;
+  try {
+    expect(await rpc("getDistribution")).toEqual({ distribution: "website", locale: "ru" });
+    expect(await rpc("live.status")).toMatchObject({ locale: "ru", limits });
+    expect(await description()).toContain("Запусти");
+    expect((await host.callTool("primeai_live_start", { instruction: "help" })).error).toContain("Сначала");
+    await host.languageChanged("en-US");
+    expect(await rpc("getDistribution")).toMatchObject({ locale: "intl" });
+    expect(await rpc("live.stop")).toMatchObject({ locale: "intl" });
+    expect(await description()).toContain("Start");
+    expect((await host.callTool("primeai_live_start", { instruction: "help" })).error).toContain("Enable");
+    await host.languageChanged("ru");
+    expect(await description()).toContain("Запусти");
+    expect((await import("./steam-policy.js")).hostLocale()).toBe("intl");
+  } finally {
+    await host.shutdown();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  }
+});

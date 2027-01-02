@@ -1,3 +1,4 @@
+import { hostLocale } from "./steam-policy.js";
 import { openNative, type Native } from "./live-native.js";
 import { liveError, shapes, type Limits, type LiveClient } from "./live-protocol.js";
 import type { SubscribeSpeech } from "./live-voice.js";
@@ -42,7 +43,7 @@ export class Live {
     private readonly speak: (text: string) => Promise<unknown>,
     private readonly native = openNative,
     private readonly wire: (client: LiveClient) => Wire = client => new LiveWire(client),
-    private readonly english = false,
+    readonly locale: () => "ru" | "intl" = hostLocale,
     private readonly subscribe?: SubscribeSpeech,
   ) {}
 
@@ -76,7 +77,7 @@ export class Live {
     this.clearOverlay();
     const native: Native = this.overlay = this.native(() => {
       if (this.overlay === native) this.reset();
-    });
+    }, this.locale());
     try {
       const { frameId, width, height } = await native.call("capture", { source: this.status.source, force: true });
       if (this.overlay !== native || !width || !height || frameId === undefined || !await this.identity() || this.overlay !== native) throw new Error("native_error");
@@ -112,7 +113,7 @@ export class Live {
     this.end();
     this.status.state = "running";
     this.status.error = undefined;
-    const run: LiveRun = this.run = new LiveRun(this.status, this.wire(client), this.native, this.speak, this.english,
+    const run: LiveRun = this.run = new LiveRun(this.status, this.wire(client), this.native, this.speak, this.locale,
       async () => !!await this.identity() && this.run === run,
       () => this.nextAnalysis,
       () => { this.nextAnalysis = Date.now() + 3000; },
@@ -128,7 +129,12 @@ export class Live {
     void run.start();
   }
 
-  async control(command: string, params: Params = {}): Promise<Status> {
+  async control(command: string, params: Params = {}) {
+    const result = await this.apply(command, params);
+    return { ...result, locale: this.locale() };
+  }
+
+  private async apply(command: string, params: Params): Promise<Status> {
     if (command === "stop") {
       this.stop();
       this.status.armed = false;
@@ -147,6 +153,8 @@ export class Live {
     const status = this.status;
     const limits = status.limits;
     const expired = limits && [limits.reset5h, limits.reset7d].some(reset => reset > 0 && reset <= Date.now());
+    const refresh = params.refresh === true && (status.state === "idle" || status.state === "error");
+    const retry = status.state === "idle" && (!limits || expired || !limits.limit5h || !limits.limit7d) && Date.now() >= this.retryLimitsAt;
     if (command === "arm" && params.enabled === false && status.armed) {
       this.stop();
       this.status.armed = false;
@@ -159,9 +167,14 @@ export class Live {
         status.draw = params.draw === true;
         status.voice = params.voice === true;
       }
-    } else if (command === "status" && status.state === "idle" && (!limits || expired || !limits.limit5h || !limits.limit7d) && Date.now() >= this.retryLimitsAt) {
+    } else if (command === "status" && (refresh || retry)) {
       this.initialLimits ??= client.liveStatus().then(limits => {
-        if (status === this.status) { status.limits = limits; status.error = undefined; }
+        if (status !== this.status) return;
+        status.limits = limits;
+        if (status.state === "idle" || ["live_unavailable", "live_disabled", "live_limit", "live_busy"].includes(status.error ?? "")) {
+          status.state = "idle";
+          status.error = undefined;
+        }
       }, error => { if (status === this.status) status.error = liveError(error); }).finally(() => {
         if (status === this.status) { this.initialLimits = undefined; this.retryLimitsAt = Date.now() + 30000; }
       });
@@ -194,7 +207,7 @@ export class Live {
     const status = this.status;
     if (command === "status") return { state: status.state, armed: status.armed, frames: status.frames, tokens: status.tokens, error: status.error };
     if (!this.run && !this.toolPause) {
-      if (!status.armed || status.state !== "idle") throw new Error(this.english ? "Enable Live in PrimeAI settings first." : "Сначала разрешите Live в настройках PrimeAI.");
+      if (!status.armed || status.state !== "idle") throw new Error("live_consent");
       if (command === "start") {
         const instruction = typeof params.instruction === "string" ? params.instruction.trim() : "";
         if (!instruction || instruction.length > 2000) throw new Error("invalid_instruction");

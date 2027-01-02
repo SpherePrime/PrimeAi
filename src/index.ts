@@ -14,6 +14,10 @@ import { Live } from "./live.js";
 import { liveCalls, liveTools } from "./live-tools.js";
 
 let live: Live | undefined;
+function liveLocale() {
+  return live?.locale() ?? hostLocale();
+}
+
 function getLive() {
   if (!live) throw new Error("live_unavailable");
   return live;
@@ -94,7 +98,7 @@ export const app = plugin({
     models: () => steam ? getSteam().imageModelList() : getRuntime().imageModelList(),
   },
   tools: {
-    ...liveTools(getLive),
+    ...liveTools(getLive, liveLocale),
     primeai_web_search: createWebSearchTool((query, limit) => steam ? getSteam().search(query, limit) : getRuntime().search(query, limit, AbortSignal.timeout(60_000))),
     primeai_generate_video: tool({
       wantsAttachments: true,
@@ -136,7 +140,7 @@ export const app = plugin({
       }]),
     ],
     onCall: { ...liveCalls(getLive), ...(steam ? steamCalls(getSteam, () => live?.reset()) : {
-      getDistribution: () => ({ distribution: "website", locale }),
+      getDistribution: () => ({ distribution: "website", locale: liveLocale() }),
       getAuth: async () => JSON.stringify(await getAccount().state()),
       loginGoogle: async () => {
         live?.reset();
@@ -195,7 +199,7 @@ export const app = plugin({
   onStart: (ctx) => {
     live?.reset();
     live = new Live(() => steam ? getSteam().liveAccount() : getRuntime().liveAccount(), text => ctx.speak(text),
-      undefined, undefined, hostLocale(ctx.language) === "intl", ctx.host?.subscribeEvents.bind(ctx.host));
+      undefined, undefined, () => hostLocale(ctx.language), ctx.host?.subscribeEvents.bind(ctx.host));
     if (steam) {
       steamRuntime = new SteamRuntime(pluginDirectory, ctx);
       return;

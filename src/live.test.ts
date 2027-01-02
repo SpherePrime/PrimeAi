@@ -176,3 +176,35 @@ it("does not grant actions or change source through model updates", async () => 
   expect(native.call.mock.calls.filter(([op]) => op === "action")).toHaveLength(0);
   live.reset();
 });
+
+it("allows explicit retries of disabled or unavailable limits without starting capture", async () => {
+  const { live, native, client } = fixture();
+  client.liveStatus.mockRejectedValueOnce(new Error("live_unavailable")).mockResolvedValueOnce({ ...limits, limit5h: 0 });
+  expect(await live.control("status")).toMatchObject({ error: "live_unavailable" });
+  expect(await live.control("status", { refresh: true })).toMatchObject({ limits: { limit5h: 0 } });
+  expect(await live.control("status")).toMatchObject({ limits: { limit5h: 0 } });
+  expect(await live.control("status", { refresh: true })).toMatchObject({ limits });
+  expect(client.liveStatus).toHaveBeenCalledTimes(3);
+  expect(native.call).not.toHaveBeenCalled();
+});
+
+it("selects the current locale for helper launches and click prompts", async () => {
+  const { native, wire, client, speak } = fixture();
+  const open = vi.fn(() => native);
+  let locale: "ru" | "intl" = "ru";
+  const live = new Live(async () => ({ key: "test", client }), speak, open, () => wire, () => locale, vi.fn());
+  wire.analyze.mockResolvedValue({ limits, tokens: 1, decision: { kind: "respond", action: { type: "click", x: 2, y: 3 } } });
+  await live.control("start", config);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(open).toHaveBeenLastCalledWith(expect.any(Function), "ru");
+  expect(speak).toHaveBeenLastCalledWith(expect.stringContaining("подтверждаю клик"));
+  expect((await live.control("status")).pending?.text).toBe("Клик (2, 3)?");
+  locale = "intl";
+  expect((await live.control("status")).pending?.text).toBe("Click (2, 3)?");
+  await live.control("pause");
+  await live.control("resume");
+  await vi.advanceTimersByTimeAsync(3100);
+  expect(open).toHaveBeenLastCalledWith(expect.any(Function), "intl");
+  expect(speak).toHaveBeenLastCalledWith(expect.stringContaining("confirm click"));
+  live.reset();
+});
