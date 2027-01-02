@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Analysis } from "./live-protocol.js";
 import { Live } from "./live.js";
@@ -206,5 +207,52 @@ it("selects the current locale for helper launches and click prompts", async () 
   await vi.advanceTimersByTimeAsync(3100);
   expect(open).toHaveBeenLastCalledWith(expect.any(Function), "intl");
   expect(speak).toHaveBeenLastCalledWith(expect.stringContaining("confirm click"));
+  live.reset();
+});
+
+it.each(["NOT_SPOKEN", "failure"])("keeps voice enabled on %s and after stop", async reason => {
+  const { native, client, wire } = fixture();
+  const speak = vi.fn(async () => {
+    if (reason === "failure") throw new Error("transient");
+    return { outcome: reason };
+  });
+  const live = new Live(async () => ({ key: "test", client }), speak, () => native, () => wire);
+  wire.analyze.mockResolvedValue({ limits, tokens: 1, decision: { kind: "respond", speech: "Help" } });
+  await live.control("start", config);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(speak).toHaveBeenCalled();
+  expect((await live.control("stop")).voice).toBe(true);
+  await live.control("start", { instruction: "help" });
+  expect((await live.control("status")).voice).toBe(true);
+  live.reset();
+});
+
+it.each(["active", "delayed"])("disabling voice cancels %s voice approval without cancelling UI confirmation", async timing => {
+  const { native, client, wire } = fixture();
+  const stream = Object.assign(new EventEmitter(), { cancel: vi.fn() });
+  const subscribe = vi.fn(() => stream);
+  let finish!: () => void;
+  const speak = vi.fn(() => new Promise(resolve => { finish = () => resolve({ outcome: "SPOKEN" }); }));
+  const live = new Live(async () => ({ key: "test", client }), speak, () => native, () => wire, undefined, subscribe);
+  wire.analyze.mockResolvedValue({ limits, tokens: 1, decision: { kind: "respond", action: { type: "click", x: 2, y: 3 } } });
+  await live.control("start", config);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(speak).toHaveBeenCalledOnce();
+  if (timing === "active") {
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribe).toHaveBeenCalledOnce();
+  }
+  expect((await live.control("voice", { enabled: false })).voice).toBe(false);
+  if (timing === "delayed") {
+    await live.control("voice", { enabled: true });
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribe).not.toHaveBeenCalled();
+  } else expect(stream.cancel).toHaveBeenCalledOnce();
+  stream.emit("data", { eventType: "speech_recognized", payloadJson: JSON.stringify({ text: "Confirm click", isFinal: true }) });
+  await vi.advanceTimersByTimeAsync(1);
+  expect((await live.control("status")).pending).toBeDefined();
+  expect(native.call.mock.calls.filter(([op]) => op === "action")).toHaveLength(0);
   live.reset();
 });

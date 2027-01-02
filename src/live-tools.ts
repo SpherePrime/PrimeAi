@@ -58,7 +58,7 @@ export function liveCalls(get: () => Live) {
   const call = (command: string) => async (params: unknown) => JSON.stringify(await get().control(command,
     params && typeof params === "object" && !Array.isArray(params) ? params as Record<string, unknown> : {}));
   return {
-    "live.arm": call("arm"), "live.status": call("status"), "live.start": call("start"), "live.stop": call("stop"),
+    "live.voice": call("voice"), "live.arm": call("arm"), "live.status": call("status"), "live.start": call("start"), "live.stop": call("stop"),
     "live.pause": call("pause"), "live.resume": call("resume"), "live.update": call("update"), "live.confirm": call("confirm"),
   };
 }

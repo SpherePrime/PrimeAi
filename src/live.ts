@@ -1,6 +1,7 @@
 import { hostLocale } from "./steam-policy.js";
 import { openNative, type Native } from "./live-native.js";
 import { liveError, shapes, type Limits, type LiveClient } from "./live-protocol.js";
+import type { LiveVoicePreferences } from "./live-preferences.js";
 import type { SubscribeSpeech } from "./live-voice.js";
 import { LiveRun } from "./live-run.js";
 import { LiveWire, type Wire } from "./live-wire.js";
@@ -28,6 +29,7 @@ function initial(): Status {
 export class Live {
   private status = initial();
   private owner?: string;
+  private voiceKey?: string;
   private initialLimits?: Promise<void>;
   private retryLimitsAt = 0;
   private overlay?: Native;
@@ -39,12 +41,13 @@ export class Live {
   private nextAnalysis = 0;
 
   constructor(
-    private readonly account: () => Promise<{ key: string; client: LiveClient }>,
+    private readonly account: () => Promise<{ key: string; voiceKey?: string; client: LiveClient }>,
     private readonly speak: (text: string) => Promise<unknown>,
     private readonly native = openNative,
     private readonly wire: (client: LiveClient) => Wire = client => new LiveWire(client),
     readonly locale: () => "ru" | "intl" = hostLocale,
     private readonly subscribe?: SubscribeSpeech,
+    private readonly preferences?: LiveVoicePreferences,
   ) {}
 
   private end() {
@@ -59,6 +62,7 @@ export class Live {
   reset() {
     this.end();
     this.owner = undefined;
+    this.voiceKey = undefined;
     this.initialLimits = undefined;
     this.retryLimitsAt = 0;
     this.status = initial();
@@ -111,6 +115,14 @@ export class Live {
       this.status.error = "identity";
       return;
     }
+    if (!this.owner) {
+      this.voiceKey = account.voiceKey || account.key;
+      try {
+        this.status.voice = this.preferences?.load(this.voiceKey) ?? false;
+      } catch {
+        this.status.error = "voice_save_failed";
+      }
+    }
     this.owner = account.key;
     return account.client;
   }
@@ -157,6 +169,18 @@ export class Live {
     const client = await this.identity();
     if (!client) return { ...this.status };
     const status = this.status;
+    const requestedVoice = command === "voice" ? params.enabled :
+      (command === "start" || command === "update" || (command === "arm" && params.enabled === true && status.state === "idle")) ? params.voice : undefined;
+    if (typeof requestedVoice === "boolean" && (command === "voice" || requestedVoice !== status.voice)) {
+      if (!requestedVoice) this.run?.cancelVoice();
+      status.voice = requestedVoice;
+      try {
+        if (this.voiceKey) this.preferences?.save(this.voiceKey, requestedVoice);
+        if (status.error === "voice_save_failed") status.error = undefined;
+      } catch {
+        return { ...status, error: "voice_save_failed" };
+      }
+    }
     const limits = status.limits;
     const expired = limits && [limits.reset5h, limits.reset7d].some(reset => reset > 0 && reset <= Date.now());
     const refresh = params.refresh === true && (status.state === "idle" || status.state === "error");
@@ -171,7 +195,6 @@ export class Live {
       if (status.armed) {
         status.source = params.source === "active" ? "active" : "primary";
         status.draw = params.draw === true;
-        status.voice = params.voice === true;
       }
     } else if (command === "status" && (refresh || retry)) {
       this.initialLimits ??= client.liveStatus().then(limits => {
@@ -194,13 +217,13 @@ export class Live {
       if (!instruction || instruction.length > 2000) return { ...status, error: "invalid_instruction" };
       if (command === "start") {
         this.end();
-        this.status = { ...initial(), limits: status.limits, startedAt: Date.now() };
+        this.status = { ...initial(), voice: status.voice, limits: status.limits, startedAt: Date.now() };
       }
       const settings = this.status;
       const previousSource = settings.source;
       settings.instruction = instruction;
       if (params.source === "primary" || params.source === "active") settings.source = params.source;
-      for (const key of ["actions", "voice", "draw"] as const) if (typeof params[key] === "boolean") settings[key] = params[key];
+      for (const key of ["actions", "draw"] as const) if (typeof params[key] === "boolean") settings[key] = params[key];
       if (command === "start" || (settings.state === "running" && previousSource !== settings.source)) this.start(client);
       else this.run?.update();
     }

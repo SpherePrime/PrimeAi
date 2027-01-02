@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { once } from "node:events";
 import { Harness } from "astra-plugin-sdk/testing";
 import { expect, it, vi } from "vitest";
@@ -79,6 +82,8 @@ it("exposes opt-in only to the SDK UI, never as a model tool", async () => {
 
 it("uses Steam bearer auth and drops consent when Astra switches users", async () => {
   vi.resetModules();
+  const directory = mkdtempSync(join(tmpdir(), "prime-live-"));
+  vi.stubEnv("ASTRA_PLUGIN_DIR", directory);
   vi.stubEnv("ASTRA_DISTRIBUTION", "steam");
   let bearer = "";
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -97,11 +102,17 @@ it("uses Steam bearer auth and drops consent when Astra switches users", async (
   try {
     await host.callFromUi("live.status");
     expect(bearer).toBe("Bearer steam-session");
+    expect(JSON.parse((await host.callFromUi("live.voice", { enabled: true })).resultJson)).toMatchObject({ voice: true, actions: false, armed: false });
     await host.callFromUi("live.arm", { enabled: true });
     host.host.userIdentity = { ...identity, accountId: "live-synthetic-b" };
     expect((await host.callTool("primeai_live_start", { instruction: "help" })).success).toBe(false);
+    expect(JSON.parse((await host.callFromUi("live.status")).resultJson)).toMatchObject({ voice: false, armed: false });
+    host.host.userIdentity = identity;
+    await host.callFromUi("live.status");
+    expect(JSON.parse((await host.callFromUi("live.status")).resultJson)).toMatchObject({ voice: true, armed: false });
   } finally {
     await host.shutdown();
+    rmSync(directory, { recursive: true, force: true });
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }
@@ -114,7 +125,7 @@ it("uses Russian Astra over intl edition and tracks language changes without res
   const { PrimeAiRuntime: Runtime } = await import("./runtime.js");
   vi.spyOn(Runtime.prototype, "startModelSync").mockImplementation(() => {});
   vi.spyOn(Runtime.prototype, "ensureAstraProviders").mockResolvedValue("");
-  vi.spyOn(Runtime.prototype, "liveAccount").mockResolvedValue({ key: "test", client: new RouterClient("https://example.test", "test", async () => Response.json({ limits })) });
+  vi.spyOn(Runtime.prototype, "liveAccount").mockResolvedValue({ key: "test", voiceKey: "user", client: new RouterClient("https://example.test", "test", async () => Response.json({ limits })) });
   const { app: plugin } = await import("./index.js");
   const host = await Harness.create(plugin).withLanguage("ru-RU").start();
   const rpc = async (method: string) => JSON.parse((await host.callFromUi(method)).resultJson);

@@ -24,6 +24,7 @@ export class LiveRun {
   private due = 0;
   private pending?: { action: Action; frameId: number };
   private stopApproval?: () => void;
+  private voiceGeneration = 0;
   private speechAt = 0;
   private lastSpeech = "";
   private actionAt = 0;
@@ -67,7 +68,7 @@ export class LiveRun {
 
   close() {
     this.closed = true;
-    this.stopApproval?.();
+    this.cancelVoice();
     clearInterval(this.timer);
     clearTimeout(this.startTimer);
     this.native?.close();
@@ -160,16 +161,15 @@ export class LiveRun {
   private async respond(decision: Analysis["decision"], frame: Frame, version: number) {
     const { speech, action } = decision;
     const now = Date.now();
+    const generation = this.voiceGeneration;
     const ask = this.status.voice && this.subscribe && this.status.actions && action?.type === "click";
     if (!ask && this.status.voice && typeof speech === "string" && speech.trim() && now - this.speechAt >= (this.lastSpeech === speech ? 30000 : 4000)) {
       this.speechAt = now;
       this.lastSpeech = speech;
       const spoken = speech.slice(0, limits.SPEAK_TEXT_MAX_CHARS);
-      void this.speak(spoken).then(result => {
-        if (this.closed || version !== this.instructionVersion) return;
-        if (result && typeof result === "object" && "outcome" in result && result.outcome === "NOT_SPOKEN") this.status.voice = false;
-        else this.remember("Speech: " + spoken);
-      }, () => { if (!this.closed && version === this.instructionVersion) this.status.voice = false; });
+      void this.play(spoken).then(heard => {
+        if (heard && !this.closed && version === this.instructionVersion && generation === this.voiceGeneration) this.remember("Speech: " + spoken);
+      });
     }
     if (decision.kind === "finish") return this.finish();
     if (frame !== this.frame) return;
@@ -188,14 +188,13 @@ export class LiveRun {
         get text() { return `${locale() === "intl" ? "Click" : "Клик"} (${x}, ${y})?`; },
       };
       const { id, expiresAt } = this.status.pending;
-      if (ask && this.subscribe) {
+      if (ask && this.subscribe && this.status.voice && generation === this.voiceGeneration) {
         const subscribe = this.subscribe;
         const question = locale() === "intl" ? "Click the highlighted point? Say confirm click or cancel." : "Нажать в отмеченной точке? Скажите: подтверждаю клик или отмена.";
-        void this.speak(question).then(result => {
-          if (this.closed || this.status.pending?.id !== id || Date.now() >= expiresAt) return;
-          if (!result || typeof result !== "object" || !("outcome" in result) || result.outcome !== "SPOKEN") return;
+        void this.play(question).then(heard => {
+          if (!heard || this.closed || !this.status.voice || generation !== this.voiceGeneration || this.status.pending?.id !== id || Date.now() >= expiresAt) return;
           this.stopApproval = voiceApproval(subscribe, expiresAt, allow => void this.confirm({ id, allow }));
-        }).catch(() => { if (!this.closed && this.status.pending?.id === id) this.status.voice = false; });
+        }).catch(() => this.cancelVoice());
       }
       void this.native?.call("confirm", { frameId: frame.frameId, timeoutMs: 15000, x, y }).then(result => {
         if (typeof result.allow === "boolean") return this.confirm({ id, allow: result.allow });
@@ -205,10 +204,24 @@ export class LiveRun {
     }
   }
 
-  private cancelPending() {
-    this.pending = this.status.pending = undefined;
+  private async play(text: string) {
+    try {
+      const result = await this.speak(text);
+      return !!result && typeof result === "object" && "outcome" in result && result.outcome === "SPOKEN";
+    } catch {
+      return false;
+    }
+  }
+
+  cancelVoice() {
+    this.voiceGeneration++;
     this.stopApproval?.();
     this.stopApproval = undefined;
+  }
+
+  private cancelPending() {
+    this.pending = this.status.pending = undefined;
+    this.cancelVoice();
   }
 
   async confirm(params: Params) {

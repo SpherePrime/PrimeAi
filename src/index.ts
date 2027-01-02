@@ -10,6 +10,7 @@ import { withAccountChat } from "./account-chat.js";
 import { SteamRuntime, steamCalls } from "./steam-runtime.js";
 import { hostLocale, locale, steam, SteamError, steamError } from "./steam-policy.js";
 
+import { LiveVoicePreferences } from "./live-preferences.js";
 import { Live } from "./live.js";
 import { liveCalls, liveTools } from "./live-tools.js";
 
@@ -199,7 +200,8 @@ export const app = plugin({
   onStart: (ctx) => {
     live?.reset();
     live = new Live(() => steam ? getSteam().liveAccount() : getRuntime().liveAccount(), text => ctx.speak(text),
-      undefined, undefined, () => hostLocale(ctx.language), ctx.host?.subscribeEvents.bind(ctx.host));
+      undefined, undefined, () => hostLocale(ctx.language), ctx.host?.subscribeEvents.bind(ctx.host),
+      new LiveVoicePreferences(pluginDirectory, steam ? "steam" : "website"));
     if (steam) {
       steamRuntime = new SteamRuntime(pluginDirectory, ctx);
       return;
