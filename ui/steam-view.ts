@@ -1,3 +1,4 @@
+import { mountLive } from "./live-view";
 import { renderSteamLimits, type SteamLimits } from "./steam-limits";
 import { createSteamPicker, type SteamModel } from "./steam-picker";
 import { linkStatus, russianLocale, steamErrorText, type SteamStatus } from "./steam-status";
@@ -48,6 +49,7 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
           <div><span id="video-label">${ru ? "Видео" : "Video"}</span><button id="video"></button></div>
         </div>
       </section>
+      <section class="pv-card live-panel" aria-labelledby="live-title"></section>
       <details class="steam-link" hidden>
         <summary>${ru ? "Привязать аккаунт PrimeAI" : "Link PrimeAI account"}<span>${ru ? "Необязательно" : "Optional"}</span></summary>
         <form>
@@ -70,6 +72,7 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
   const disconnect = root.querySelector<HTMLButtonElement>("#disconnect")!;
   const connection = root.querySelector<HTMLElement>("#connection")!;
   const access = root.querySelector<HTMLElement>("#access")!;
+  const live = root.querySelector<HTMLElement>(".live-panel")!;
   const identity = root.querySelector<HTMLElement>("#identity")!;
   const fields = [
     { id: "chat", command: "selectModel", list: "models", selected: "selectedModelId" },
@@ -91,7 +94,11 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
       optionalLink.open = false;
       code.value = "";
     }
-    if (!state.hasIdentity) return;
+    if (!state.hasIdentity) {
+      live.replaceChildren();
+      return;
+    }
+    if (!live.childElementCount) mountLive(live, call, !ru);
     account.hidden = !optionalLink.hidden;
     disconnect.hidden = status !== "connected";
     connection.dataset.status = status;
@@ -134,7 +141,7 @@ export function mountSteam(root: HTMLElement, locale: string | undefined, call: 
     if (busy) return;
     busy = true;
     for (const picker of pickers) picker.close();
-    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement>("button, input");
+    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement>("button:not(.live-panel *), input:not(.live-panel *)");
     controls.forEach(control => { control.disabled = true; });
     message(ru ? "Загрузка…" : "Loading…");
     try {

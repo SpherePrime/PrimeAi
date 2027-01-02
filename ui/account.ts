@@ -1,7 +1,7 @@
 import { callAccount } from "./account-bridge";
 interface AuthState { signedIn: boolean; waiting: boolean; email: string; error: string }
 
-export function mountAccount(onSignIn: () => void): void {
+export function mountAccount(onSignIn: () => void, onSignOut: () => void): void {
   const panel = document.createElement("section");
   panel.className = "account-login";
   panel.innerHTML = '<div class="account-card"><div class="account-brand">/// PrimeAI</div><h1>Войдите, чтобы начать</h1><p>Один аккаунт Prime для доступа к моделям и инструментам PrimeAI.</p><button type="button">Войти через Google</button><p role="status">Проверка сессии…</p></div>';
@@ -14,6 +14,7 @@ export function mountAccount(onSignIn: () => void): void {
       const auth = await callAccount<AuthState>("getAuth");
       if (!auth) return;
       const justSignedIn = !signedIn && auth.signedIn;
+      if (signedIn && !auth.signedIn) onSignOut();
       signedIn = auth.signedIn;
       panel.className = signedIn ? "account-session" : "account-login";
       const header = document.querySelector(".pv-top-actions");

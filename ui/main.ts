@@ -8,6 +8,8 @@ import { ModelPicker, type ModelOption } from "./model-picker";
 import { swapText } from "./motion";
 import { buildTokenTopupSection, renderPlansView, type UiBillingOverview, type UiBillingPlan, type UiTokenBillingConfig } from "./plans-view";
 import { watchTheme } from "./theme";
+import { mountLive } from "./live-view";
+import { russianLocale } from "./steam-status";
 import { mountSteam } from "./steam-view";
 import { setWinterDecor } from "./winter-decor";
 
@@ -385,7 +387,7 @@ function closeLockedModelModal(): void {
   if (modal) modal.hidden = true;
 }
 
-function mountWebsite() {
+function mountWebsite(locale?: string) {
   chatPicker = new ModelPicker(document.querySelector<HTMLElement>("#chat-picker")!, {
     onSelect: (modelId, modelName) => { void run("selectModel", { modelId }, `Выбрана модель: ${modelName}`); },
     onLockedClick: openLockedModelModal,
@@ -436,7 +438,11 @@ function mountWebsite() {
   elements.limitsUpgradeBtn.addEventListener("click", () => { void openPlansView(); });
   elements.plansBackBtn.addEventListener("click", showWorkspaceView);
   elements.limitsRefreshBtn.addEventListener("click", () => { void refreshLimitsNow(true); });
-  mountAccount(loadTokenTopup);
+  const live = document.querySelector<HTMLElement>(".live-panel")!;
+  mountAccount(() => {
+    mountLive(live, callRaw, !russianLocale(locale));
+    void loadTokenTopup();
+  }, () => live.replaceChildren());
   document.getElementById("locked-modal-close")?.addEventListener("click", closeLockedModelModal);
   document.getElementById("locked-modal-cancel")?.addEventListener("click", closeLockedModelModal);
   document.getElementById("locked-modal-scrim")?.addEventListener("click", closeLockedModelModal);
@@ -524,7 +530,7 @@ async function start() {
   if (mode?.distribution === "website") {
     startup.remove();
     website.replaceWith(website.content);
-    mountWebsite();
+    mountWebsite(mode.locale);
   } else if (mode?.distribution === "steam") {
     website.remove();
     mountSteam(startup, mode.locale, callRaw);

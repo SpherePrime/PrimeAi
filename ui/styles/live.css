@@ -1,0 +1,117 @@
+.live-panel {
+  --live-secondary: color-mix(in srgb, var(--pv-muted), var(--pv-text) 32%);
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.steam .live-panel {
+  border-color: var(--pv-line-strong);
+  background: var(--pv-surface);
+  padding: 18px;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.live-row,
+.live-panel h2,
+.live-option,
+.live-source {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-row { flex-wrap: wrap; }
+.live-panel h2 { margin: 0; font-size: 19px; letter-spacing: -.03em; }
+.live-panel h2 svg { width: 23px; fill: none; stroke: var(--pv-accent); stroke-width: 1.7; stroke-linejoin: round; }
+#live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--live-secondary);
+  padding: 3px 10px;
+  border: 1px solid var(--pv-line-strong);
+  border-radius: 20px;
+  font-weight: 600;
+  font-size: 12px;
+}
+#live-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+#live-status[data-state="running"]::before { background: var(--pv-ok); }
+#live-status[data-state="paused"]::before { background: var(--pv-warn); }
+#live-status[data-state="error"]::before { background: var(--pv-danger); }
+#live-stats { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--live-secondary); }
+.live-grid,
+#live-quotas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.live-task,
+.live-options { display: grid; align-content: start; gap: 8px; }
+.live-panel label { font-weight: 600; color: var(--pv-text); }
+.live-panel textarea,
+.live-panel select {
+  background: var(--pv-surface-2);
+  color: var(--pv-text);
+  border: 1px solid var(--pv-line-strong);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 400;
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+}
+.live-panel textarea::placeholder { color: var(--live-secondary); }
+.live-panel :is(textarea, select):focus-visible { outline: 2px solid var(--pv-accent); outline-offset: 2px; }
+.live-source select { flex: 1; }
+.live-option { cursor: pointer; min-height: 30px; justify-content: space-between; }
+.live-option input {
+  appearance: none;
+  order: 1;
+  flex: 0 0 36px;
+  margin: 0;
+  padding: 3px;
+  background: var(--pv-line-strong);
+  border-radius: 24px;
+  cursor: pointer;
+}
+.live-option input::before { content: ""; display: block; width: 15px; height: 15px; border-radius: 50%; background: var(--live-secondary); }
+.live-option input:checked { background: var(--pv-accent); }
+.live-option input:checked::before { transform: translateX(15px); background: var(--pv-ink); }
+.live-option:hover { color: var(--pv-accent); }
+#live-arm-row { border-top: 1px solid var(--pv-line); padding-top: 10px; }
+.live-grid:disabled, .live-panel .live-option:has(input:disabled) { opacity: .7; }
+#live-arm-row > span,
+#live-switch,
+.live-options > span,
+.live-privacy,
+#live-quotas { color: var(--live-secondary); font-size: 12px; }
+.live-privacy b { display: inline-block; color: var(--pv-text); }
+#live-quotas { padding-top: 14px; border-top: 1px solid var(--pv-line); font-variant-numeric: tabular-nums; }
+#live-quotas strong { color: var(--pv-text); font-size: 13px; }
+#live-quotas progress { appearance: none; display: block; width: 100%; height: 6px; margin: 7px 0; }
+#live-quotas progress::-webkit-progress-bar { background: var(--pv-line-strong); border-radius: 6px; }
+#live-quotas progress::-webkit-progress-value { background: linear-gradient(90deg, var(--pv-accent), var(--pv-accent-2)); border-radius: 6px; }
+.live-panel button { width: auto; padding: 9px 18px; font-size: 14px; min-height: 40px; }
+.live-panel .ghost { color: var(--pv-text); border-color: var(--pv-line-strong); }
+#live-stop, #live-error { color: var(--pv-danger); }
+#live-error:empty { display: none; }
+#live-confirm { display: grid; gap: 8px; padding: 14px; background: var(--pv-accent-soft); border-radius: 12px; }
+#live-confirm button { background: var(--pv-surface); }
+#live-countdown { font-variant-numeric: tabular-nums; }
+@container (max-width: 550px) {
+  .live-grid, #live-quotas { grid-template-columns: minmax(0, 1fr); }
+  #live-stats:not(:empty) { flex-basis: 100%; }
+  .live-source { flex-wrap: wrap; }
+  .live-source select { flex-basis: 165px; }
+}
