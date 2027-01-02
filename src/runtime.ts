@@ -70,6 +70,11 @@ const modelSyncIntervalMs = 30_000;
 const pingTimeoutMs = 10_000;
 
 export class PrimeAiRuntime {
+  async liveAccount() {
+    if ((await this.account.state()).waiting) throw new Error("identity");
+    return { key: await this.account.getToken(), client: this.client };
+  }
+
   readonly account: AccountAuth;
   readonly billing: PluginBillingService;
   readonly installer = new AppInstaller();

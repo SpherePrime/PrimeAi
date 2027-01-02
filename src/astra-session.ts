@@ -136,11 +136,11 @@ export class AstraSession {
     });
   }
 
-  async request(url: string, init: RequestInit): Promise<Response> {
-    return this.send(url, init, await this.current(), true);
+  async request(url: string, init: RequestInit, rawErrors = false): Promise<Response> {
+    return this.send(url, init, await this.current(), true, rawErrors);
   }
 
-  private async send(url: string, init: RequestInit, session: Session, canRenew: boolean): Promise<Response> {
+  private async send(url: string, init: RequestInit, session: Session, canRenew: boolean, rawErrors: boolean): Promise<Response> {
     init.signal?.throwIfAborted();
     const response = await fetch(url, { ...init, redirect: "error", headers: { ...init.headers, authorization: `Bearer ${session.token}` } });
     if (response.status === 401) {
@@ -148,7 +148,7 @@ export class AstraSession {
       if (canRenew && payload?.code !== "DEVICE_REVOKED") {
         const renewed = await this.current(session);
         if (session.linked !== renewed.linked) throw new SteamError("changed");
-        return this.send(url, init, renewed, false);
+        return this.send(url, init, renewed, false, rawErrors);
       }
       await this.serialize(async () => {
         if (this.session === session) await this.clear();
@@ -157,7 +157,7 @@ export class AstraSession {
     }
     await this.check();
     if (this.session !== session) throw new SteamError("changed");
-    if (!response.ok) throw responseError(await response.json().catch(() => null), response.status);
+    if (!response.ok && !rawErrors) throw responseError(await response.json().catch(() => null), response.status);
     return response;
   }
 }

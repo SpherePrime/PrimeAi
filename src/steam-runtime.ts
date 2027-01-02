@@ -53,6 +53,11 @@ export class SteamRuntime {
     return { client, session };
   }
 
+  async liveAccount() {
+    const { client, session } = await this.connection();
+    return { key: session.accountId, client };
+  }
+
   private async models(client: RouterClient) {
     const models = addAutomaticModel(steamModels(await client.listModels(this.shutdownController.signal)));
     if (this.distribution.locale === "intl" && models[0]?.id === automaticModelId) models[0].name = "Automatic (best latency)";
@@ -188,8 +193,13 @@ export class SteamRuntime {
   }
 }
 
-export function steamCalls(runtime: () => SteamRuntime) {
-  const call = (command: string) => async (params: unknown) => JSON.stringify(await runtime().state(command, params as Record<string, unknown>));
+export function steamCalls(runtime: () => SteamRuntime, resetLive?: () => void) {
+  const call = (command: string) => async (params: unknown) => {
+    const changing = command === "link" || command === "unlink";
+    if (changing) resetLive?.();
+    try { return JSON.stringify(await runtime().state(command, params as Record<string, unknown>)); }
+    finally { if (changing) resetLive?.(); }
+  };
   return {
     getDistribution: () => runtime().distribution,
     "astra.refresh": call("refresh"),

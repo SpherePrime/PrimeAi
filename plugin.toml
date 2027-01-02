@@ -20,6 +20,7 @@ tools = true
 ui_contributions = true
 
 [permissions]
+speak = { reason = "Reads Live guidance aloud when voice is enabled" }
 receive_attachments = { reason = "Sends attached images for editing or one reference photo for video generation" }
 read_user_identity = { reason = "Uses the Astra account pseudonym for session access, linking and usage limits" }
 request_settings_change = { reason = "Switches Astra's chat and image providers to PrimeAI after your confirmation" }

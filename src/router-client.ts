@@ -1,3 +1,4 @@
+import { parseLimits } from "./live-protocol.js";
 import { abortable, cancellableIterable } from "./request-lifecycle.js";
 import { parseSse } from "./sse.js";
 import type {
@@ -58,8 +59,8 @@ export class RouterClient {
     this.sessionToken = new SessionToken(serverUrl, fetchRequest, accountToken);
   }
 
-  private async request(url: string, options: RequestInit, retryUnauthorized = true): Promise<Response> {
-    if (this.astra) return this.astra.request(url, options);
+  private async request(url: string, options: RequestInit, retryUnauthorized = true, rawErrors = false): Promise<Response> {
+    if (this.astra) return this.astra.request(url, options, rawErrors);
     await this.accountToken?.();
     const token = this.accountToken ? await this.sessionToken.get() : this.pluginToken || await this.sessionToken.get();
     if (options.signal?.aborted) throw options.signal.reason;
@@ -71,6 +72,27 @@ export class RouterClient {
     const refreshedToken = await this.sessionToken.get();
     if (options.signal?.aborted) throw options.signal.reason;
     return this.fetchRequest(url, { ...options, headers: { ...options.headers, authorization: `Bearer ${refreshedToken}` } });
+  }
+
+  private async liveRequest(session: boolean, signal?: AbortSignal) {
+    const timeout = AbortSignal.timeout(15000);
+    const response = await this.request(this.serverUrl + "/api/plugin/live/" + (session ? "session" : "status"), {
+      ...(session ? { method: "POST", headers: { "content-type": "application/json" }, body: "{}" } : {}),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: "no-store", redirect: "error",
+    }, true, true);
+    const body = await response.json() as { limits?: unknown; error?: string; ticket?: string };
+    if (!response.ok) throw new Error(body.error ?? "live_unavailable");
+    return { limits: parseLimits(body.limits), ticket: body.ticket };
+  }
+
+  async liveStatus() {
+    return (await this.liveRequest(false)).limits;
+  }
+
+  async liveSession(signal: AbortSignal) {
+    const { ticket, limits } = await this.liveRequest(true, signal);
+    if (typeof ticket !== "string" || !ticket) throw new Error("live_unavailable");
+    return { ticket, limits, url: this.serverUrl.replace(/^http/, "ws") + "/api/plugin/live" };
   }
 
   async search(query: string, limit = 5, signal?: AbortSignal): Promise<WebSearchResult> {

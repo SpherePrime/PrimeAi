@@ -10,6 +10,15 @@ import { withAccountChat } from "./account-chat.js";
 import { SteamRuntime, steamCalls } from "./steam-runtime.js";
 import { hostLocale, locale, steam, SteamError, steamError } from "./steam-policy.js";
 
+import { Live } from "./live.js";
+import { liveCalls, liveTools } from "./live-tools.js";
+
+let live: Live | undefined;
+function getLive() {
+  if (!live) throw new Error("live_unavailable");
+  return live;
+}
+
 let steamRuntime: SteamRuntime | undefined;
 function getSteam(): SteamRuntime {
   if (!steamRuntime) throw new SteamError("identity");
@@ -85,6 +94,7 @@ export const app = plugin({
     models: () => steam ? getSteam().imageModelList() : getRuntime().imageModelList(),
   },
   tools: {
+    ...liveTools(getLive),
     primeai_web_search: createWebSearchTool((query, limit) => steam ? getSteam().search(query, limit) : getRuntime().search(query, limit, AbortSignal.timeout(60_000))),
     primeai_generate_video: tool({
       wantsAttachments: true,
@@ -125,15 +135,17 @@ export const app = plugin({
         pointerEvents: false,
       }]),
     ],
-    onCall: steam ? steamCalls(getSteam) : {
+    onCall: { ...liveCalls(getLive), ...(steam ? steamCalls(getSteam, () => live?.reset()) : {
       getDistribution: () => ({ distribution: "website", locale }),
       getAuth: async () => JSON.stringify(await getAccount().state()),
       loginGoogle: async () => {
+        live?.reset();
         await getAccount().login();
         void getRuntime().ensureAstraProviders();
         return JSON.stringify(await getAccount().state());
       },
       logout: async () => {
+        live?.reset();
         await getAccount().logout();
         getRuntime().clearAccountSessionState();
         return JSON.stringify(await getAccount().state());
@@ -178,9 +190,12 @@ export const app = plugin({
       },
       testConnection: () => getRuntime().testConnection(),
       pingModel: (params) => getRuntime().pingModel(String(record(params).modelId ?? "")),
-    },
+    }) },
   },
   onStart: (ctx) => {
+    live?.reset();
+    live = new Live(() => steam ? getSteam().liveAccount() : getRuntime().liveAccount(), text => ctx.speak(text),
+      undefined, undefined, hostLocale(ctx.language) === "intl");
     if (steam) {
       steamRuntime = new SteamRuntime(pluginDirectory, ctx);
       return;
@@ -188,7 +203,11 @@ export const app = plugin({
     getRuntime().setHost(ctx.host);
     void getRuntime().ensureAstraProviders(ctx);
   },
-  onShutdown: () => steam ? steamRuntime?.shutdown() : getRuntime().shutdown(),
+  onShutdown: () => {
+    live?.reset();
+    live = undefined;
+    return steam ? steamRuntime?.shutdown() : getRuntime().shutdown();
+  },
   healthCheck: async () => {
     if (steam) {
       const state = await getSteam().state();
