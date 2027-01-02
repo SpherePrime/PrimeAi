@@ -1,12 +1,24 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkWindowsHelper, helperPath, nativeTarget, noticesPath } from "./native-target";
 
 const root = process.cwd();
 const packageInfo = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name: string; version: string };
-const outPath = join(root, `${packageInfo.name}-${packageInfo.version}-noarch.astraplugin`);
+const withLive = nativeTarget(process.platform, process.arch, process.env);
+const target = withLive ?? "noarch";
+const outPath = join(root, `${packageInfo.name}-${packageInfo.version}-${target}.astraplugin`);
+const platform = withLive ? { os: "windows", arch: "x86_64" } : { os: "any", arch: "any" };
+
+function readEntry(name: string): Buffer {
+  const data = readFileSync(join(root, name));
+  if (name !== "plugin.toml" || !withLive) return data;
+  return Buffer.from(`${data}\n[platform]\nos = ["windows"]\narch = ["x86_64"]\n\n[bundle]\nschema = "astra.bundle/2"\ntarget = "${target}"\n`);
+}
 
 const included = [
+  noticesPath,
+  ...(withLive ? [helperPath] : []),
   "icon.svg",
   "package.json",
   "plugin.toml",
@@ -39,25 +51,31 @@ function crc32(data: Uint8Array): number {
 
 const sha256 = (data: Buffer | string): string => createHash("sha256").update(data).digest("hex");
 const files: Array<{ path: string; sha256: string; size: number; mode: string }> = [];
+const entries = new Map<string, Buffer>();
 for (const name of included) {
-  const data = readFileSync(join(root, name));
+  const data = readEntry(name);
+  entries.set(name, data);
+  if (name === helperPath) checkWindowsHelper(data);
   files.push({ path: name, sha256: sha256(data), size: data.length, mode: "0644" });
 }
 files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 const sortedIncluded = files.map((file) => file.path);
 
 const permissions = {
-  receive_attachments: {
-    reason: "Sends attached images for editing or one reference photo for video generation",
+  push_to_ui: {
+    reason: "Notifies the settings page about usage limits",
   },
   read_user_identity: {
     reason: "Uses the Astra account pseudonym for session access, linking and usage limits",
   },
+  receive_attachments: {
+    reason: "Sends attached images for editing or one reference photo for video generation",
+  },
   request_settings_change: {
     reason: "Switches Astra's chat and image providers to PrimeAI after your confirmation",
   },
-  push_to_ui: {
-    reason: "Notifies the settings page about usage limits",
+  speak: {
+    reason: "Reads Live guidance aloud when voice is enabled",
   },
 };
 
@@ -65,7 +83,7 @@ const manifest = {
   schema: "astra.bundle/2",
   plugin_id: "dwertyfa-prime-ai",
   version: packageInfo.version,
-  platform: { os: "any", arch: "any" },
+  platform,
   protocol: 1,
   min_astra_version: "",
   capabilities: ["ai_provider", "image_provider", "tools", "ui_contributions"],
@@ -81,7 +99,7 @@ let offset = 0;
 allEntries.push({ name: "MANIFEST.json", data: manifestData, offset });
 offset += 30 + Buffer.from("MANIFEST.json", "utf8").length + manifestData.length;
 for (const name of sortedIncluded) {
-  const data = readFileSync(join(root, name));
+  const data = entries.get(name)!;
   allEntries.push({ name, data, offset });
   offset += 30 + Buffer.from(name, "utf8").length + data.length;
 }
